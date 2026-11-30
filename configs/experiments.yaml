@@ -1,0 +1,217 @@
+# Experiments run by `python run_all.py run`. Every entry is expanded over `modes`.
+# Protocol: see vig/experiment.py (leave-one-subject-out, all choices by inner CV).
+#
+# model   : linear | emocaps | eegnet | shallow (ShallowConvNet) | conformer (EEG-Conformer)
+# task    : cls (3 classes, PERCLOS 0.35/0.70) | reg (continuous PERCLOS)
+# channels: greedy8 | all17 | nested8 | [list of names]
+
+main:
+  modes: [offline, realtime]
+  experiments:
+    - {name: LR-8,           model: linear,  task: cls, channels: greedy8}
+    - {name: LR-17,          model: linear,  task: cls, channels: all17}
+    - {name: LR-nested8,     model: linear,  task: cls, channels: nested8}
+    - {name: Ridge-8,        model: linear,  task: reg, channels: greedy8}
+    - {name: Ridge-17,       model: linear,  task: reg, channels: all17}
+    - {name: Ridge-nested8,  model: linear,  task: reg, channels: nested8}
+    - {name: EmoCaps-8,      model: emocaps, task: cls, channels: greedy8}
+    - {name: EEGNet-8-cls,   model: eegnet,  task: cls, channels: greedy8}
+    - {name: EEGNet-17-cls,  model: eegnet,  task: cls, channels: all17}
+    - {name: EEGNet-8-reg,   model: eegnet,  task: reg, channels: greedy8}
+    - {name: EEGNet-17-reg,  model: eegnet,  task: reg, channels: all17}
+
+# P0-3b scale collapse: how lambda is chosen (inner-CV criterion r | rmse | ccc) and a label-free
+# variance-matching correction (scale learnt on the training subjects). Compare with main: Ridge-*.
+scale:
+  modes: [offline, realtime]
+  experiments:
+    - {name: Ridge-8-selRMSE,       model: linear, task: reg, channels: greedy8, select: rmse}
+    - {name: Ridge-17-selRMSE,      model: linear, task: reg, channels: all17,   select: rmse}
+    - {name: Ridge-nested8-selRMSE, model: linear, task: reg, channels: nested8, select: rmse}
+    - {name: Ridge-8-selCCC,        model: linear, task: reg, channels: greedy8, select: ccc}
+    - {name: Ridge-17-selCCC,       model: linear, task: reg, channels: all17,   select: ccc}
+    - {name: Ridge-nested8-selCCC,  model: linear, task: reg, channels: nested8, select: ccc}
+    - {name: Ridge-8-VM,            model: linear, task: reg, channels: greedy8, post: varmatch}
+    - {name: Ridge-17-VM,           model: linear, task: reg, channels: all17,   post: varmatch}
+    - {name: Ridge-nested8-VM,      model: linear, task: reg, channels: nested8, post: varmatch}
+
+# P1-5b drift handling (real time, label-free): the feature baseline is updated during the session.
+# tau / n in windows (75 = 10 min). All with variance matching so outputs are in PERCLOS units; compare
+# with scale: realtime__Ridge-8-VM on the second half of each session (python run_all.py drift).
+drift:
+  modes: [realtime]
+  experiments:
+    - {name: Ridge-8-VM-run75,    model: linear, task: reg, channels: greedy8, post: varmatch, norm: "run:75"}
+    - {name: Ridge-8-VM-run150,   model: linear, task: reg, channels: greedy8, post: varmatch, norm: "run:150"}
+    - {name: Ridge-8-VM-run225,   model: linear, task: reg, channels: greedy8, post: varmatch, norm: "run:225"}
+    - {name: Ridge-8-VM-run450,   model: linear, task: reg, channels: greedy8, post: varmatch, norm: "run:450"}
+    - {name: Ridge-8-VM-runsd225, model: linear, task: reg, channels: greedy8, post: varmatch, norm: "runsd:225"}
+    - {name: Ridge-8-VM-block75,  model: linear, task: reg, channels: greedy8, post: varmatch, norm: "block:75"}
+    - {name: Ridge-8-VM-block225, model: linear, task: reg, channels: greedy8, post: varmatch, norm: "block:225"}
+
+# P2: EmoCaps with a regression head on the capsule lengths (PERCLOS, sigmoid, MSE + margin + recon).
+p2:
+  modes: [offline, realtime]
+  experiments:
+    - {name: EmoCaps-8-reg, model: emocaps, task: reg, channels: greedy8}
+    # EEGNet with temporal context: the 3 most recent 8-s windows of the session (24 s), real time only
+    - {name: EEGNet-8-reg-ctx3, model: eegnet, task: reg, channels: greedy8, mode: realtime, extra: {context: 3}}
+
+# P4-1 modern raw-EEG baselines (braindecode), same input / alignment / epoch search as EEGNet.
+p4:
+  modes: [offline, realtime]
+  experiments:
+    - {name: Conformer-8-reg, model: conformer, task: reg, channels: greedy8}
+    - {name: Shallow-8-reg,   model: shallow,   task: reg, channels: greedy8}
+    - {name: Conformer-8-cls, model: conformer, task: cls, channels: greedy8}
+    - {name: Shallow-8-cls,   model: shallow,   task: cls, channels: greedy8}
+    - {name: Conformer-17-reg, model: conformer, task: reg, channels: all17}
+    - {name: Shallow-17-reg,   model: shallow,   task: reg, channels: all17}
+    - {name: Conformer-17-cls, model: conformer, task: cls, channels: all17}
+    - {name: Shallow-17-cls,   model: shallow,   task: cls, channels: all17}
+
+# P4-2: pre-trained EEG foundation model (CBraMod, ICLR 2025), fine-tuned under the same protocol (professor approved
+# 2026-11-26). 200 Hz raw input in units of 100 uV, 8-s window = 8 one-second patches; epochs 1-5 by inner CV.
+# Full fine-tuning trains on every 4th window of the training subjects (adjacent 8-s windows are strongly correlated)
+# to fit the overnight compute budget. Linear probe: frozen backbone, per-channel embedding averaged over patches,
+# z-scored per session like the DE features, then Ridge / LR with the same inner CV as Ridge-8 / LR-8.
+p4_2:
+  modes: [realtime, offline]
+  experiments:
+    - {name: CBraModLP-8-reg,  model: linear, task: reg, channels: greedy8, extra: {emb: cbramod}}
+    - {name: CBraModLP-8-cls,  model: linear, task: cls, channels: greedy8, extra: {emb: cbramod}}
+    - {name: CBraModLP-17-reg, model: linear, task: reg, channels: all17,  extra: {emb: cbramod}}
+    - {name: CBraModLP-17-cls, model: linear, task: cls, channels: all17,  extra: {emb: cbramod}}
+    - {name: CBraMod-8-reg, model: cbramod, task: reg, channels: greedy8}
+    - {name: CBraMod-8-cls, model: cbramod, task: cls, channels: greedy8}
+    - {name: LaBraM-8-reg,  model: labram,  task: reg, channels: greedy8}
+    - {name: LaBraM-8-cls,  model: labram,  task: cls, channels: greedy8}
+    - {name: CBraMod-17-reg, model: cbramod, task: reg, channels: all17}
+    - {name: CBraMod-17-cls, model: cbramod, task: cls, channels: all17}
+    - {name: LaBraM-17-reg,  model: labram,  task: reg, channels: all17}
+    - {name: LaBraM-17-cls,  model: labram,  task: cls, channels: all17}
+
+# Data-leakage demonstration: identical model, random window-level 10-fold vs leave-one-subject-out.
+leakage:
+  modes: [offline]
+  experiments:
+    - {name: LR-8-random10fold,      model: linear,  task: cls, split: random,  fixed_hp: {C: 0.1}, fixed_alpha: 0.0, score_all: true}
+    - {name: LR-8-LOSubO,            model: linear,  task: cls, split: subject, fixed_hp: {C: 0.1}, fixed_alpha: 0.0, score_all: true}
+    - {name: EmoCaps-8-random10fold, model: emocaps, task: cls, split: random,  fixed_alpha: 0.0, score_all: true}
+    - {name: EmoCaps-8-LOSubO,       model: emocaps, task: cls, split: subject, fixed_alpha: 0.0, score_all: true}
+    # 2026-11-26: the same check for EEGNet and the two pre-trained models. Fixed epochs (EEGNet: 15 = median of the
+    # inner-CV choices of offline EEGNet-8-cls; CBraMod / LaBraM: 2), every training window used (stride 1), so the
+    # two splits differ only in how the windows are split.
+    - {name: EEGNet-8-random10fold,  model: eegnet,  task: cls, split: random,  fixed_hp: {epochs: 15}, fixed_alpha: 0.0, score_all: true}
+    - {name: EEGNet-8-LOSubO,        model: eegnet,  task: cls, split: subject, fixed_hp: {epochs: 15}, fixed_alpha: 0.0, score_all: true}
+    - {name: CBraMod-8-random10fold, model: cbramod, task: cls, split: random,  fixed_hp: {epochs: 2}, fixed_alpha: 0.0, score_all: true, extra: {stride: 1}}
+    - {name: CBraMod-8-LOSubO,       model: cbramod, task: cls, split: subject, fixed_hp: {epochs: 2}, fixed_alpha: 0.0, score_all: true, extra: {stride: 1}}
+    - {name: LaBraM-8-random10fold,  model: labram,  task: cls, split: random,  fixed_hp: {epochs: 2}, fixed_alpha: 0.0, score_all: true, extra: {stride: 1}}
+    - {name: LaBraM-8-LOSubO,        model: labram,  task: cls, split: subject, fixed_hp: {epochs: 2}, fixed_alpha: 0.0, score_all: true, extra: {stride: 1}}
+
+# P7-1 (2026-11-27): Euclidean-alignment ablation, real time. raw_norm: zscore = no EA (calibration z-score per channel);
+# ea_inc = causal incremental EA (reference from the calibration, then an EMA with a 7.5-min time constant over past
+# windows; vig.data.EA_INC_TAU). Every session (training and test) is normalised the same way. Reference: the existing
+# runs with EA from the 5-min calibration (raw_norm: ea).
+p7_ea:
+  modes: [realtime]
+  experiments:
+    - {name: EEGNet-8-reg-noEA,     model: eegnet,    task: reg, channels: greedy8, raw_norm: zscore}
+    - {name: EEGNet-8-cls-noEA,     model: eegnet,    task: cls, channels: greedy8, raw_norm: zscore}
+    - {name: EEGNet-8-reg-incEA,    model: eegnet,    task: reg, channels: greedy8, raw_norm: ea_inc}
+    - {name: EEGNet-8-cls-incEA,    model: eegnet,    task: cls, channels: greedy8, raw_norm: ea_inc}
+    - {name: Conformer-8-reg-noEA,  model: conformer, task: reg, channels: greedy8, raw_norm: zscore}
+    - {name: Conformer-8-cls-noEA,  model: conformer, task: cls, channels: greedy8, raw_norm: zscore}
+    - {name: Conformer-8-reg-incEA, model: conformer, task: reg, channels: greedy8, raw_norm: ea_inc}
+    - {name: Conformer-8-cls-incEA, model: conformer, task: cls, channels: greedy8, raw_norm: ea_inc}
+    # training side as the original run (EA from each training session's first 5 min, same inner-CV choice and seed per
+    # fold: hp_from), only the TEST person is aligned with the incremental EA (TODO P7-1: "train-side EA as before")
+    - {name: EEGNet-8-reg-EAtr-incEAte,    model: eegnet,    task: reg, channels: greedy8, raw_norm: ea, extra: {test_raw_norm: ea_inc, hp_from: EEGNet-8-reg}}
+    - {name: EEGNet-8-cls-EAtr-incEAte,    model: eegnet,    task: cls, channels: greedy8, raw_norm: ea, extra: {test_raw_norm: ea_inc, hp_from: EEGNet-8-cls}}
+    - {name: Conformer-8-reg-EAtr-incEAte, model: conformer, task: reg, channels: greedy8, raw_norm: ea, extra: {test_raw_norm: ea_inc, hp_from: Conformer-8-reg}}
+    - {name: Conformer-8-cls-EAtr-incEAte, model: conformer, task: cls, channels: greedy8, raw_norm: ea, extra: {test_raw_norm: ea_inc, hp_from: Conformer-8-cls}}
+
+# P7-2: fair fine-tuning of CBraMod-8, real time: every training window (stride 1), epochs 1-10 by inner CV;
+# partial = only the last 2 transformer layers + head are trained.
+p7_fm:
+  modes: [realtime]
+  experiments:
+    - {name: CBraMod-8-reg-partial, model: cbramod, task: reg, channels: greedy8, extra: {stride: 1, max_epochs: 10, partial: last2}}
+    - {name: CBraMod-8-cls-partial, model: cbramod, task: cls, channels: greedy8, extra: {stride: 1, max_epochs: 10, partial: last2}}
+    - {name: CBraMod-8-reg-full,    model: cbramod, task: reg, channels: greedy8, extra: {stride: 1, max_epochs: 10}}
+    - {name: CBraMod-8-cls-full,    model: cbramod, task: cls, channels: greedy8, extra: {stride: 1, max_epochs: 10}}
+
+# P7-3: robust calibration statistics (median / MAD x 1.4826 instead of mean / SD), real time.
+p7_calib:
+  modes: [realtime]
+  experiments:
+    - {name: Ridge-8-rob,    model: linear, task: reg, channels: greedy8, norm: calibrob}
+    - {name: Ridge-8-rob-VM, model: linear, task: reg, channels: greedy8, norm: calibrob, post: varmatch}
+    - {name: LR-8-rob,       model: linear, task: cls, channels: greedy8, norm: calibrob}
+
+# P8 (2026-11-30): answers to the mock review (report/mock_review_2026-11-30.md), real time unless stated.
+# No-learning baselines: index = mean over the 8 electrodes of the weighted calibration-z-scored DE bands
+# (theta, alpha, beta, gamma); ratio = log band-power ratio from data/X_p8_ratio_*.npy; time = window index.
+# Only the EMA (index) and an affine map to PERCLOS units are fitted on the training subjects.
+# Eye signals: EOG = 6 causal EOG features (data/X_p8_eog.npy, vig/p8.py; calibration z-score clipped at +-10 because
+# blink features can have near-zero calibration spread); EEG+EOG = Ridge-8 features + EOG (same clip);
+# EOGreg = Ridge-8 on DE recomputed after regressing the EOG out of the EEG (weights from each session's calibration).
+# Normalisation: pop = no per-session normalisation, z-scored with the training subjects' statistics (does the level
+# transfer?); 2x2 = released de_LDS with calibration normalisation (offline, norm calib) and per-window DE with
+# whole-session normalisation (realtime, norm full).
+# Variance matching: VMn = ridge lambda rescaled to the final training size, VMw = within-subject SDs, VMnw = both.
+p8:
+  modes: [realtime]
+  experiments:
+    - {name: Index-8,          model: index,  task: reg, channels: greedy8, extra: {weights: [1, 1, 0, -1]}}
+    - {name: Index-8-ta,       model: index,  task: reg, channels: greedy8, extra: {weights: [1, 1, 0, 0]}}
+    - {name: Ratio-8-tab,      model: index,  task: reg, channels: greedy8, extra: {feat: X_p8_ratio_tab}}
+    - {name: Ratio-8-tb,       model: index,  task: reg, channels: greedy8, extra: {feat: X_p8_ratio_tb}}
+    - {name: Time,             model: time,   task: reg, channels: greedy8}
+    - {name: Ridge-EOG,        model: linear, task: reg, channels: greedy8, extra: {feat: X_p8_eog, clip: 10}}
+    - {name: LR-EOG,           model: linear, task: cls, channels: greedy8, extra: {feat: X_p8_eog, clip: 10}}
+    - {name: Ridge-8-EOG,      model: linear, task: reg, channels: greedy8, extra: {feat: X_p8_eeg8_eog, clip: 10}}
+    - {name: LR-8-EOG,         model: linear, task: cls, channels: greedy8, extra: {feat: X_p8_eeg8_eog, clip: 10}}
+    - {name: Ridge-8-EOGreg,   model: linear, task: reg, channels: greedy8, extra: {feat: X_p8_eeg8_eogreg}}
+    - {name: LR-8-EOGreg,      model: linear, task: cls, channels: greedy8, extra: {feat: X_p8_eeg8_eogreg}}
+    - {name: Ridge-8-pop,      model: linear, task: reg, channels: greedy8, norm: pop}
+    - {name: LR-8-pop,         model: linear, task: cls, channels: greedy8, norm: pop}
+    - {name: Ridge-8-pop,      model: linear, task: reg, channels: greedy8, norm: pop, mode: offline}
+    - {name: LR-8-pop,         model: linear, task: cls, channels: greedy8, norm: pop, mode: offline}
+    - {name: Ridge-8-LDScalib, model: linear, task: reg, channels: greedy8, norm: calib, mode: offline}
+    - {name: LR-8-LDScalib,    model: linear, task: cls, channels: greedy8, norm: calib, mode: offline}
+    - {name: Ridge-8-wholenorm, model: linear, task: reg, channels: greedy8, norm: full}
+    - {name: LR-8-wholenorm,   model: linear, task: cls, channels: greedy8, norm: full}
+    - {name: Ridge-8-VMn,      model: linear, task: reg, channels: greedy8, post: vm_n}
+    - {name: Ridge-8-VMw,      model: linear, task: reg, channels: greedy8, post: vm_w}
+    - {name: Ridge-8-VMnw,     model: linear, task: reg, channels: greedy8, post: vm_nw}
+
+# P8 GPU: higher epoch cap (the inner CV hit the cap of 20), two more seeds for the main end-to-end models, the LaBraM
+# authors' fine-tuning recipe with every training window, and CBraMod full fine-tuning with a 10x lower backbone lr.
+p8_gpu:
+  modes: [realtime]
+  experiments:
+    - {name: EEGNet-8-reg-incEA-E40, model: eegnet,    task: reg, channels: greedy8, raw_norm: ea_inc, extra: {max_epochs: 40}}
+    - {name: EEGNet-8-cls-incEA-E40, model: eegnet,    task: cls, channels: greedy8, raw_norm: ea_inc, extra: {max_epochs: 40}}
+    - {name: Conformer-8-reg-E40,    model: conformer, task: reg, channels: greedy8, extra: {max_epochs: 40}}
+    - {name: Conformer-8-cls-E40,    model: conformer, task: cls, channels: greedy8, extra: {max_epochs: 40}}
+    - {name: EEGNet-8-reg-s2,        model: eegnet,    task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: EEGNet-8-reg-s3,        model: eegnet,    task: reg, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: EEGNet-8-cls-s2,        model: eegnet,    task: cls, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: EEGNet-8-cls-s3,        model: eegnet,    task: cls, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: Conformer-8-reg-s2,     model: conformer, task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: Conformer-8-reg-s3,     model: conformer, task: reg, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: Conformer-8-cls-s2,     model: conformer, task: cls, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: Conformer-8-cls-s3,     model: conformer, task: cls, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: LaBraM-8-reg-recipe,    model: labram,    task: reg, channels: greedy8, extra: {stride: 1, max_epochs: 10, recipe: labram}}
+    - {name: LaBraM-8-cls-recipe,    model: labram,    task: cls, channels: greedy8, extra: {stride: 1, max_epochs: 10, recipe: labram}}
+    - {name: CBraMod-8-reg-full-lr1e5, model: cbramod, task: reg, channels: greedy8, extra: {stride: 1, max_epochs: 10, bb_lr: 1.0e-5}}
+    - {name: CBraMod-8-cls-full-lr1e5, model: cbramod, task: cls, channels: greedy8, extra: {stride: 1, max_epochs: 10, bb_lr: 1.0e-5}}
+
+# Reproduction of the 2026-11-18 RESULTS.md numbers (old fixed settings, all windows scored).
+legacy:
+  experiments:
+    - {name: legacy-LR-8,        mode: offline,  model: linear, task: cls, fixed_hp: {C: 0.1},     fixed_alpha: 0.0, score_all: true, note: "RESULTS.md: F1 0.506"}
+    - {name: legacy-Ridge-8,     mode: offline,  model: linear, task: reg, fixed_hp: {alpha: 10.0}, fixed_alpha: 0.0, score_all: true, note: "RESULTS.md: r 0.658"}
+    - {name: legacy-LR-8-RT,     mode: realtime, model: linear, task: cls, fixed_hp: {C: 0.1},     fixed_alpha: 0.9, score_all: true, note: "RESULTS.md: F1 0.411"}
+    - {name: legacy-Ridge-8-RT,  mode: realtime, model: linear, task: reg, fixed_hp: {alpha: 10.0}, fixed_alpha: 0.9, score_all: true, note: "RESULTS.md: r 0.680"}

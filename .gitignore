@@ -1,0 +1,18 @@
+# environment
+.venv/
+__pycache__/
+*.pyc
+
+# data are never redistributed (only data/session_map.csv is versioned)
+data/*
+!data/session_map.csv
+
+# generated outputs
+runs/
+report/
+models/
+*.npz
+*.npy
+*.pt
+*.pth
+*.log

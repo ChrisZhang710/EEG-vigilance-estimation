@@ -1,0 +1,14 @@
+# P5-4 pilot recorder (scripts/pilot_record.py) and the live monitor over LSL (scripts/unicorn_realtime.py).
+# Install on top of requirements.txt:  pip install -r requirements-pilot.txt
+# Tested 2026-11-26 (Windows 11, Python 3.12): imports, LSL replay -> recorder, mediapipe Face Mesh API present.
+# The webcam itself was not tested (no camera on the development machine).
+# Pins below keep numpy at 1.26.4: an unpinned `pip install mediapipe` pulls jax 0.12 / opencv-contrib-python 5.x and
+# upgrades numpy to 2.x, which the rest of the project is not tested with.
+numpy==1.26.4
+pylsl==1.16.2
+opencv-python==4.10.0.84
+opencv-contrib-python==4.10.0.84
+mediapipe==0.10.14
+jax==0.4.30
+jaxlib==0.4.30
+ml_dtypes==0.4.1
