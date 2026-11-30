@@ -85,8 +85,10 @@ The demo is a research prototype, not a medical device.
 
 ## Licence
 
-To be added by the authors before public release. Third-party code keeps its own licence (`licenses/`).
+The code in this repository is released under the [MIT License](LICENSE). Third-party code keeps its own licence
+(`vig/cbramod.py` and `vig/labram.py`: MIT, see `licenses/`). The datasets are not covered by this licence; obtain them
+from their providers under their own terms.
 
 ## Citation
 
-Please cite the paper above once published.
+Please cite the paper above once published. Citation metadata for the code is in `CITATION.cff`.
