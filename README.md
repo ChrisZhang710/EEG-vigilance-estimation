@@ -1,4 +1,4 @@
-# EEG-based Fatigue Detection
+# EEG vigilance estimation
 
 Code for the paper
 
