@@ -91,4 +91,4 @@ from their providers under their own terms.
 
 ## Citation
 
-Please cite the paper above once published. Citation metadata for the code is in `CITATION.cff`.
+cite the paper above once published. Citation metadata for the code is in `CITATION.cff`.
