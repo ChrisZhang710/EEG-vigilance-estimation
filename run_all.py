@@ -23,6 +23,7 @@ Single entry point for the SEED-VIG cross-subject study.
   python run_all.py fmcurves                # P7-2: learning curves of CBraMod / LaBraM fine-tuning
   python run_all.py p7                      # P7-3 / P7-4 / P7-6 / P7-7 analyses (CPU)
   python run_all.py pilot                   # P5-4: pilot analysis (pre-registered plan); --simulate 6 = software test
+  python run_all.py lcurve --parts fast|deep|analyse   # P9-F learning curve (training subjects)
   python run_all.py paper                   # LaTeX assets (figures, tables, numbers) + compile PDFs
   python run_all.py all                     # prepare + run + report + anchors + alarms + paper
 
@@ -59,13 +60,14 @@ def load_experiments(path=ROOT / 'configs' / 'experiments.yaml'):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument('step', choices=['prepare', 'run', 'report', 'anchors', 'alarms', 'pairwise', 'decheck', 'export', 'external', 'cao', 'interpret', 'compute', 'alarmadapt', 'pilot', 'caoprep', 'caobench', 'dstopo', 'fmcurves', 'p7', 'p8features', 'p8', 'caoraw', 'paper', 'all'])
+    ap.add_argument('step', choices=['prepare', 'run', 'report', 'anchors', 'alarms', 'pairwise', 'decheck', 'export', 'external', 'cao', 'interpret', 'compute', 'alarmadapt', 'pilot', 'caoprep', 'caobench', 'dstopo', 'fmcurves', 'p7', 'p8features', 'p8', 'p9', 'lcurve', 'caoraw', 'paper', 'all'])
     ap.add_argument('--no-compile', action='store_true', help='paper: write assets only')
     ap.add_argument('--date', default=dt.date.today().isoformat())
     ap.add_argument('--only', default=None, help='comma list of substrings of run names')
     ap.add_argument('--block', default=None, help='main | leakage | legacy')
     ap.add_argument('--device', default='all', choices=['all', 'gpu-only', 'cpu-only'])
     ap.add_argument('--force', action='store_true')
+    ap.add_argument('--draws', type=int, default=None, help='lcurve: draws per n (default: 3 fast, 1 deep)')
     ap.add_argument('--parts', default=None, help='p7: comma list of nested,robust,timing,overlap,cao,caoraw')
     ap.add_argument('--models', default=None, help='export: comma list of pilot model names (default: all)')
     ap.add_argument('--verify-only', action='store_true', help='export: only check the SHA-256 manifest')
@@ -195,6 +197,18 @@ def main():
     if a.step == 'p8':                              # P8 analyses on the finished runs
         from vig.p8 import p8_all
         p8_all(out, *( [a.parts.split(',')] if a.parts else []))
+
+    if a.step == 'p9':                              # P9 analyses for the second mock review (2026-12-01)
+        from vig.p9 import p9_all
+        p9_all(out)
+
+    if a.step == 'lcurve':                          # P9-F learning curve over the number of training subjects
+        from vig.lcurve import analyse, run_lcurve
+        part = a.parts or 'fast'
+        if part == 'analyse':
+            analyse(out)
+        else:
+            run_lcurve(out, part, a.draws, log=lambda s: print(s, flush=True))
 
     if a.step == 'pilot':
         from vig.pilot import SIM_DIR, analyse, simulate_sessions

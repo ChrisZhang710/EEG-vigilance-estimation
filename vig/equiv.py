@@ -128,11 +128,15 @@ def equiv_assets(S, gen, fig_dir, plt, col, out_dir=None):
             body.append(r'\midrule')
     body += [r'\bottomrule', r'\end{tabular}']
     (Path(gen) / 'tab_equiv.tex').write_text('\n'.join(body) + '\n', encoding='utf-8')
-    # forest plot
-    mets = ['r', 'ccc', 'rmse', 'macroF1', 'balAcc']
-    fig, axes = plt.subplots(1, len(mets), figsize=(12, 3.8), sharey=False,
-                             gridspec_kw=dict(width_ratios=[1, 1, 1, 1.15, 1.15]))
-    for ax, m in zip(axes, mets):
+    # forest plot (P9: 6.5 in wide for the supplement's text width, two rows, tick labels only on the left panel of a row)
+    from matplotlib.ticker import MaxNLocator
+    fig = plt.figure(figsize=(6.5, 5.4))
+    outer = fig.add_gridspec(2, 1, height_ratios=[5, 10], hspace=0.42)
+    top = outer[0].subgridspec(1, 3, wspace=0.12)
+    bot = outer[1].subgridspec(1, 3, wspace=0.12, width_ratios=[1, 1, 0.62])
+    panels = [(fig.add_subplot(top[0, k]), m, k == 0) for k, m in enumerate(['r', 'ccc', 'rmse'])]
+    panels += [(fig.add_subplot(bot[0, k]), m, k == 0) for k, m in enumerate(['macroF1', 'balAcc'])]
+    for ax, m, first in panels:
         g = E[E.metric == m]
         labels, y = [], 0
         for ref in ([REG_REF] if m in ('r', 'ccc', 'rmse') else CLS_REFS):
@@ -148,14 +152,16 @@ def equiv_assets(S, gen, fig_dir, plt, col, out_dir=None):
                 y += 1
         ax.axvspan(-MARGIN[m], MARGIN[m], color=col['grid'], zorder=0)
         ax.axvline(0, color=col['muted'], lw=0.8)
-        ax.set_yticks(range(len(labels)), labels if m in ('r', 'macroF1') else [''] * len(labels), fontsize=7)
-        ax.invert_yaxis()
+        ax.set_yticks(range(len(labels)), labels if first else [''] * len(labels), fontsize=7.5)
+        ax.set_ylim(len(labels) - 0.5, -0.5)
         ax.set_title(MLAB[m].replace('$', '').replace('\\ ', ' ').replace('\\', ''), fontsize=9)
-        ax.set_xlabel('linear - deep' if m != 'rmse' else 'deep - linear', fontsize=7)
+        ax.set_xlabel('linear $-$ deep' if m != 'rmse' else 'deep $-$ linear', fontsize=7.5)
         ax.grid(axis='y', visible=False)
-        from matplotlib.ticker import MaxNLocator
-        ax.xaxis.set_major_locator(MaxNLocator(3)); ax.tick_params(axis='x', labelsize=7)
-    h, l_ = axes[0].get_legend_handles_labels()
-    fig.legend(h, l_, frameon=False, fontsize=8, loc='upper center', ncol=2)
-    fig.tight_layout(rect=(0, 0, 1, 0.94)); fig.savefig(Path(fig_dir) / 'equiv.pdf'); plt.close(fig)
+        ax.xaxis.set_major_locator(MaxNLocator(3)); ax.tick_params(axis='x', labelsize=7.5)
+    h, l_ = panels[0][0].get_legend_handles_labels()
+    lg = fig.add_subplot(bot[0, 2]); lg.axis('off')
+    from matplotlib.patches import Patch
+    lg.legend(h + [Patch(color=col['grid'])], l_ + ['equivalence\nmargin'], frameon=False, fontsize=7.5, loc='center left', borderaxespad=0.2)
+    fig.subplots_adjust(left=0.31, right=0.985, top=0.95, bottom=0.08)
+    fig.savefig(Path(fig_dir) / 'equiv.pdf'); plt.close(fig)
     return E

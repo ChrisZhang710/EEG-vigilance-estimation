@@ -13,7 +13,7 @@ import pandas as pd
 from .cao_data import CH30, load_meta
 from .cao_report import MT_ORDER, ridge_all30
 
-LAB = {'ours8': 'ours8 (Unicorn positions)', 'cao8': 'cao8 (nested greedy)', 'frontal': 'frontal (8)',
+LAB = {'ours8': 'our 8 (Unicorn positions)', 'cao8': 're-selected 8 (nested greedy)', 'frontal': 'frontal (8)',   # P9: readable
        'frontal-noFp': 'frontal without Fp1/Fp2 (6)', 'unicorn-default': 'Unicorn default (8)', 'all30': 'all 30'}
 BAND_LAB = {'d1_4': '1--4 Hz', 'b14_31': '14--31 Hz', 'g31_40': '31--40 Hz', 'g40_50': '40--50 Hz'}
 
@@ -155,6 +155,20 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
     c_det = float(cr.det_rate.iloc[0]) if len(cr) else np.nan
     c_rand = float(cr.rand_det_rate.iloc[0]) if len(cr) else np.nan
     lk = lambda k: 100 * leak.get(k, np.nan)
+    # P9 (second mock review, minor 4): one primary random comparator, the circular-shift surrogate, in both datasets
+    # (SEED-VIG: P8, runs/<date>/p8_alarm_surrogates.json; Cao 2019: P9, p9_cao_circular.json, Holm over the P6-2 alarm
+    # systems as the earlier random-alarm family); falls back to the random alarm with the same count if either is missing.
+    sj, cj = out_dir / 'p8_alarm_surrogates.json', out_dir / 'p9_cao_circular.json'
+    if sj.exists() and cj.exists():
+        J8, J9 = json.loads(sj.read_text()), json.loads(cj.read_text())
+        alarm_row = (r'Alarm: detection vs.\ circular-shift surrogate',
+                     f'{_f(100 * J8["real_det"], 0)} vs {_f(100 * J8["circular_mean"], 0)}\\%',
+                     f'{_f(100 * J9["real_det"], 0)} vs {_f(100 * J9["circular_mean"], 0)}\\%')
+        alarm_verdict = 'yes' if J9['p_holm'] < 0.05 else 'no'
+    else:
+        alarm_row = (r'Alarm: detection vs.\ random alarms (same count)', f'{_f(100 * s_det, 0)} vs {_f(100 * s_rand, 0)}\\%',
+                     f'{_f(100 * c_det, 0)} vs {_f(100 * c_rand, 0)}\\%')
+        alarm_verdict = 'no'
     claims = [
         ('Random window splits inflate accuracy (LR)', f'{_f(sl["LR-8-random10fold"], 1)} vs {_f(sl["LR-8-LOSubO"], 1)}\\%',
          f'{_f(lk("LR-ours8-random10fold"), 1)} vs {_f(lk("LR-ours8-LOSubO"), 1)}\\%'),
@@ -178,12 +192,11 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
         (r'Linear vs.\ EEG-Conformer (real-time $r$)',
          f'{_f(seed("realtime", "Ridge-8", "r"))} vs {_f(seed("realtime", "Conformer-8-reg", "r"))}',
          f'{_f(g("realtime", "Ridge-ours8", "r"))} vs {_f(g("realtime", "Conformer-ours8-reg", "r"))}'),
-        (r'Alarm: detection vs.\ random alarms (same count)', f'{_f(100 * s_det, 0)} vs {_f(100 * s_rand, 0)}\\%',
-         f'{_f(100 * c_det, 0)} vs {_f(100 * c_rand, 0)}\\%'),
+        alarm_row,
     ]
     # replicated? (judgement from the tests reported in the paper, Section "What replicates")
     verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', 'yes (non-inferior)',
-               'yes (non-inferior)', 'no']
+               'yes (non-inferior)', alarm_verdict]
     _tab('tab_replication.tex', r'Finding & SEED-VIG (21 people, PERCLOS) & Cao 2019 (27 people, log RT) & Replicated?',
          [f'{a} & {b} & {c} & {v}' for (a, b, c), v in zip(claims, verdict)], 'p{5.6cm}ccl')
 

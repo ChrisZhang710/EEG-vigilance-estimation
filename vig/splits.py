@@ -39,3 +39,19 @@ def random_kfold(labels, k=10, seed=SEED):
     from sklearn.model_selection import StratifiedKFold
     skf = StratifiedKFold(n_splits=k, shuffle=True, random_state=seed)
     return [(i, tr, te) for i, (tr, te) in enumerate(skf.split(np.zeros(len(labels)), labels))]
+
+
+SEED_LC = 20261202
+
+
+def subsample_train(subject, tr, test_s, n, draw=0):
+    """P9-F learning curve: keep the windows of n randomly chosen training subjects of an outer fold.
+    The draw depends only on (test subject, n, draw), so every model of a dataset sees the same people.
+    -> (train_idx, chosen subjects)"""
+    subject = np.asarray(subject)
+    subs = np.unique(subject[tr])
+    if n >= len(subs):
+        return tr, [int(s) for s in subs]
+    rng = np.random.default_rng(SEED_LC + 1_000_003 * int(draw) + 10_007 * int(n) + int(test_s))
+    keep = np.sort(rng.choice(subs, n, replace=False))
+    return tr[np.isin(subject[tr], keep)], [int(s) for s in keep]

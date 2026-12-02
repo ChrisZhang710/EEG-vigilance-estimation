@@ -326,7 +326,8 @@ def fig_main(plt, S):
             ax.axhline(v, color=COL['muted'], ls=ls, lw=0.9)
             ax.text(len(models) - 0.5, v + 0.004, rn.lower(), fontsize=6.5, color=COL['muted'], ha='right',
                     va='bottom')
-        ax.set_xticks(range(len(models)), models, rotation=30, ha='right')
+        from .names import readable                  # P9: no run-name suffixes in the figure
+        ax.set_xticks(range(len(models)), [readable(n_) for n_ in models], rotation=30, ha='right')
         ax.set_title(title); ax.grid(axis='x', visible=False)
     axs[0].legend(loc='lower left', frameon=False)
     fig.tight_layout(); fig.savefig(FIG / 'main.pdf'); plt.close(fig)
@@ -334,7 +335,7 @@ def fig_main(plt, S):
 
 def fig_paired(plt, S):
     subs = sorted(S[('realtime', 'Ridge-8')])
-    fig, axs = plt.subplots(1, 2, figsize=(6.6, 2.8))
+    fig, axs = plt.subplots(1, 2, figsize=(5.4, 2.8))   # P9: narrower, so the text is larger in print
     for ax, models, metric, title in (
             (axs[0], ['LR-8', 'EmoCaps-8', 'EEGNet-8-cls', 'EEGNet-17-cls', 'Chance'], 'macroF1',
              'Real-time macro-F1'),
@@ -344,9 +345,11 @@ def fig_paired(plt, S):
         for row in X:
             ax.plot(range(len(ms)), row, color=COL['off'], lw=0.6, alpha=0.8, marker='o', ms=2)
         ax.plot(range(len(ms)), X.mean(0), color=COL['red'], lw=1.8, marker='D', ms=4, label='mean')
-        ax.set_xticks(range(len(ms)), ms, rotation=25, ha='right'); ax.set_title(title)
+        ax.set_xticks(range(len(ms)), [m.replace('-cls', '').replace('-reg', '') for m in ms], rotation=30,
+                      ha='right', fontsize=7.5)
+        ax.set_title(title, fontsize=9)
         ax.grid(axis='x', visible=False)
-    axs[0].legend(frameon=False, loc='upper right')
+    axs[0].legend(frameon=False, loc='upper right', fontsize=7.5)
     fig.tight_layout(); fig.savefig(FIG / 'paired.pdf'); plt.close(fig)
 
 
@@ -390,7 +393,7 @@ def fig_traces(plt, S, runs, meta):
         if eeg is not None:
             re = S[('realtime', 'EEGNet-8-reg')][s]['r']
             ax.plot(t, z(eeg[m]), color=COL['amber'], lw=0.9, alpha=0.9,
-                    label=f'EEGNet-8-reg ($r$ = {re:.2f})')
+                    label=f'EEGNet-8 ($r$ = {re:.2f})')
         ax.set_ylabel('z-score'); ax.grid(axis='x', visible=False)
         ax.set_title(f'{tag}: subject {s}, session {meta["session_name"][m][0].replace(".mat", "")}',
                      loc='left')
@@ -404,11 +407,12 @@ def fig_traces(plt, S, runs, meta):
 def fig_scale(plt, S, runs, meta):
     """P0-3b: scale collapse. Left: per-subject SD(pred)/SD(true). Right: one real-time trace in
     PERCLOS units (not z-scored) with the fixed class thresholds."""
-    fig, axs = plt.subplots(1, 2, figsize=(6.8, 2.9), gridspec_kw={'width_ratios': [5, 6]})
+    fig, axs = plt.subplots(1, 2, figsize=(5.4, 3.0), gridspec_kw={'width_ratios': [5, 6]})   # P9: 5.4 in
     ax = axs[0]
-    models = [('offline', 'Ridge-8', 'Ridge-8\n(offline)'), ('realtime', 'Ridge-8', 'Ridge-8\n$\\lambda$ by $r$'),
-              ('realtime', 'Ridge-8-selRMSE', '$\\lambda$ by\nRMSE'), ('realtime', 'Ridge-8-selCCC', '$\\lambda$ by\nCCC'),
-              ('realtime', 'Ridge-8-VM', '+ var.\nmatch'), ('realtime', 'EEGNet-8-reg', 'EEGNet-8\nreg')]
+    # P9: one-line labels, rotated (the figure is 5.4 in wide)
+    models = [('offline', 'Ridge-8', 'Ridge-8 offline'), ('realtime', 'Ridge-8', 'Ridge-8 ($\\lambda$: $r$)'),
+              ('realtime', 'Ridge-8-selRMSE', '$\\lambda$: RMSE'), ('realtime', 'Ridge-8-selCCC', '$\\lambda$: CCC'),
+              ('realtime', 'Ridge-8-VM', '+ var. match'), ('realtime', 'EEGNet-8-reg', 'EEGNet-8')]
     models = [x for x in models if (x[0], x[1]) in S]
     rng = np.random.default_rng(0)
     for i, (mode, n, lab) in enumerate(models):
@@ -417,11 +421,15 @@ def fig_scale(plt, S, runs, meta):
         ax.scatter(i + rng.uniform(-0.12, 0.12, len(v)), v, s=8, color=c, alpha=0.7, lw=0, zorder=3)
         ax.plot([i - 0.25, i + 0.25], [np.median(v)] * 2, color=COL['red'], lw=1.6, zorder=4)
     ax.axhline(1, color=COL['ink'], ls='--', lw=0.8)
-    ax.text(-0.45, 1.06, 'correct scale', fontsize=6.5, color=COL['ink'], ha='left', va='bottom')
+    ax.text(-0.45, 1.06, 'correct scale', fontsize=7, color=COL['ink'], ha='left', va='bottom')
     ax.set_yscale('log')
-    ax.set_xticks(range(len(models)), [x[2] for x in models], fontsize=6.3)
-    ax.set_ylabel(r'$\sigma_{\mathrm{pred}}/\sigma_{\mathrm{true}}$ per subject')
-    ax.set_title('Output scale (red: median)'); ax.grid(axis='x', visible=False)
+    from matplotlib.ticker import FuncFormatter, NullFormatter
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:g}'))     # P9: 0.1 / 1, not 10^-1 (tiny exponents)
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.set_xticks(range(len(models)), [x[2] for x in models], fontsize=6.8, rotation=35, ha='right',
+                  rotation_mode='anchor')
+    ax.set_ylabel(r'$\sigma_{\mathrm{pred}}/\sigma_{\mathrm{true}}$ per subject', fontsize=9.5)   # P9: subscripts >= 6 pt
+    ax.set_title('Output scale (red: median)', fontsize=8.5); ax.grid(axis='x', visible=False)
 
     ax = axs[1]
     r = {s: v['r'] for s, v in S[('realtime', 'Ridge-8')].items()}
@@ -431,17 +439,21 @@ def fig_scale(plt, S, runs, meta):
     m = meta['session'] == sess
     t = meta['t'][m] * 8 / 60
     ax.axvspan(0, CALIB_WINDOWS * 8 / 60, color=COL['grid'], alpha=0.9, lw=0)
-    for th in (0.35, 0.70):
+    for th in (0.35, 0.70):                      # P9: threshold labels outside the frame, right of the axis
         ax.axhline(th, color=COL['muted'], ls=':', lw=0.8)
-        ax.text(t[-1], th + 0.01, f'{th:.2f}', fontsize=6, color=COL['muted'], ha='right', va='bottom')
+        ax.text(1.01, th, f'{th:.2f}', transform=ax.get_yaxis_transform(), fontsize=7, color=COL['muted'],
+                ha='left', va='center', clip_on=False)
     ax.plot(t, meta['perclos'][m], color=COL['ink'], lw=1.1, label='true PERCLOS')
     ax.plot(t, runs[('realtime', 'Ridge-8')][m], color=COL['rt'], lw=1.1, label=f'Ridge-8 ($r$ = {r[s]:.2f})')
     if ('realtime', 'Ridge-8-VM') in runs:
-        ax.plot(t, runs[('realtime', 'Ridge-8-VM')][m], color=COL['amber'], lw=0.9,
+        ax.plot(t, runs[('realtime', 'Ridge-8-VM')][m], color=COL['amber'], lw=1.1,
                 label='Ridge-8 + var. match')
     ax.set_ylim(-0.05, 1.05); ax.set_xlabel('time in session (min)'); ax.set_ylabel('PERCLOS')
-    ax.set_title(f'Real time, median subject ({s}), PERCLOS units', loc='left')
-    ax.legend(loc='upper left', frameon=False, fontsize=6.5); ax.grid(axis='x', visible=False)
+    ax.set_title(f'Real time, median subject ({s})', loc='left', fontsize=8.5)
+    # P9: legend below the axis (its amber line matches the curve; nothing covers the data)
+    ax.legend(loc='upper center', bbox_to_anchor=(0.45, -0.2), ncol=1, frameon=False, fontsize=7,
+              handlelength=1.8)
+    ax.grid(axis='x', visible=False)
     fig.tight_layout(); fig.savefig(FIG / 'scale.pdf'); plt.close(fig)
 
 
@@ -531,11 +543,12 @@ def anchor_assets(out_dir, plt):
     # figure
     fig, axs = plt.subplots(1, 4, figsize=(7.0, 2.5))
     cols_b = {'Ridge-8': COL['rt'], 'Ridge-8-VM': COL['amber'], 'EEGNet-8-reg': COL['green']}
+    from .names import readable
     x = np.arange(len(ANC_SCHEMES))
     for ax, m, title in zip(axs[:3], ('ccc', 'rmse', 'balAcc'), ('CCC', 'RMSE (lower = better)', 'Bal. acc. (3-class)')):
         for b in ANC_BASES:
             v = [mean.loc[(b, s, 0.0), m] for s in ANC_SCHEMES]
-            ax.plot(x, v, marker='o', ms=3.5, lw=1.3, color=cols_b[b], label=b.replace('-VM', ' + VM'))
+            ax.plot(x, v, marker='o', ms=3.5, lw=1.3, color=cols_b[b], label=readable(b).replace('-VM', ' + VM'))
         orc = mean.loc[('Ridge-8', 'oracle', 0.0), m]
         ax.axhline(orc, color=COL['ink'], ls='--', lw=0.8)
         ax.text(len(x) - 1, orc, 'oracle', fontsize=6, ha='right', va='bottom', color=COL['ink'])
@@ -620,23 +633,31 @@ def alarm_assets(out_dir, plt, runs, info, meta):
     (GEN / 'tab_alarms.tex').write_text('\n'.join(body) + '\n', encoding='utf-8')
 
     # figure: trade-off fronts (top) + example timeline (bottom)
-    fig = plt.figure(figsize=(7.0, 4.9))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.15, 1])
-    for j, (kind, title) in enumerate((('abs', 'Events: PERCLOS $\\geq$ 0.70'),
-                                       ('rel', 'Events: baseline + 0.30'))):
+    fig = plt.figure(figsize=(5.4, 5.3))          # P9: 5.4 in; legends outside the data
+    gs = fig.add_gridspec(2, 3, height_ratios=[1.15, 1], width_ratios=[1, 1, 0.8])
+    handles = {}
+    for j, (kind, title) in enumerate((('abs', 'PERCLOS $\\geq$ 0.70'),
+                                       ('rel', 'baseline + 0.30'))):
         ax = fig.add_subplot(gs[0, j])
         for name in ALM_KEY:
             q = fr[(fr.events == kind) & (fr.system == name)].sort_values('fa_h')
             if q.empty:
                 continue
-            ax.step(q.fa_h, q.det_rate, where='post', color=ALM_COL[name], lw=1.2, label=name)
+            h, = ax.step(q.fa_h, q.det_rate, where='post', color=ALM_COL[name], lw=1.2, label=name)
+            handles.setdefault(name, h)
             s = summ[(summ.events == kind) & (summ.system == name)].iloc[0]
             ax.plot(s.fa_h, s.det_rate, marker='o', ms=5, color=ALM_COL[name], mec='white', mew=0.8, zorder=4)
         ax.axvline(FA_BUDGET, color=COL['muted'], ls=':', lw=0.8)
         ax.set_xlim(0, 6); ax.set_ylim(0, 1.02)
-        ax.set_xlabel('false alarms per hour'); ax.set_ylabel('detection rate'); ax.set_title(title)
+        ax.set_xlabel('false alarms / h'); ax.set_title(f'Events: {title}', fontsize=8)
         if j == 0:
-            ax.legend(frameon=False, fontsize=5.8, loc='lower right')
+            ax.set_ylabel('detection rate')
+        else:
+            ax.tick_params(labelleft=False)
+    lax = fig.add_subplot(gs[0, 2]); lax.axis('off')
+    lax.legend(list(handles.values()),
+               [n.replace('-reg, relative', ', rel.').replace(', relative', ', rel.').replace(', absolute', ', abs.')
+                for n in handles], frameon=False, fontsize=6.5, loc='center left', borderaxespad=0, handlelength=1.4)
     # timeline: median subject by Ridge-8 relative detection, its own nested setting
     S = sessions(meta, {'Ridge-8': runs[('realtime', 'Ridge-8')]}, {'Ridge-8': info[('realtime', 'Ridge-8')]})
     o = op[(op.events == 'abs') & (op.system == 'Ridge-8, relative') & (op.n_ev > 0)].copy()
@@ -661,12 +682,14 @@ def alarm_assets(out_dir, plt, runs, info, meta):
     ax2.plot(tm[trig], np.full(len(trig), r.level), 'v', color=COL['red'], ms=6, label='alarm trigger')
     ax.axvspan(0, CALIB_WINDOWS * 8 / 60, color=COL['grid'], lw=0)
     ax.set_ylim(-0.05, 1.05); ax.set_ylabel('PERCLOS'); ax.set_xlabel('time in session (min)')
-    ax2.set_ylabel('output, SD of calibration', color=COL['rt']); ax2.tick_params(axis='y', colors=COL['rt'])
+    ax2.set_ylabel('output (calib. SD)', color=COL['rt']); ax2.tick_params(axis='y', colors=COL['rt'])
     ax2.spines['right'].set_visible(True)
-    ax.set_title(f'Example: subject {subj}, relative rule ($\\alpha$={r.alpha:g}, k={r.level:g}, m={int(r.m)}); '
-                 'shaded = true events', loc='left')
+    ax.set_title(f'Subject {subj}, relative rule ($\\alpha$={r.alpha:g}, k={r.level:g}, m={int(r.m)}); '
+                 'shaded = true events', loc='left', fontsize=8, pad=18)
     h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, frameon=False, fontsize=6, loc='upper left', ncol=3)
+    # P9: legend above the frame (it covered the shaded events and the trigger markers)
+    ax.legend(h1 + h2, ['true PERCLOS', 'Ridge-8 output (calib. z)', 'alarm trigger'], frameon=False, fontsize=6.5,
+              loc='lower left', bbox_to_anchor=(0, 1.0), ncol=3, borderaxespad=0.1)
     ax.grid(axis='x', visible=False)
     fig.tight_layout(); fig.savefig(FIG / 'alarms.pdf'); plt.close(fig)
 
@@ -681,7 +704,7 @@ def fig_summary(plt, S, out_dir):
     # (a) per-subject output scale
     ax = axs[0]
     models = [('realtime', 'Ridge-8', 'Ridge-8\n($\\lambda$ by $r$)'), ('realtime', 'Ridge-8-VM', '+ var.\nmatch'),
-              ('realtime', 'EEGNet-8-reg', 'EEGNet-8\nreg'), ('offline', 'Ridge-8', 'Ridge-8\noffline')]
+              ('realtime', 'EEGNet-8-reg', 'EEGNet-8'), ('offline', 'Ridge-8', 'Ridge-8\noffline')]
     rng = np.random.default_rng(0)
     for i, (mode, n, lab) in enumerate(models):
         v = np.array([x['sdratio'] for x in S[(mode, n)].values()])
@@ -709,7 +732,7 @@ def fig_summary(plt, S, out_dir):
     ax = axs[2]
     fr = pd.read_csv(out_dir / 'alarm_pareto.csv')
     summ = pd.read_csv(out_dir / 'alarm_summary.csv')
-    for name, lab in (('Ridge-8, relative', 'Ridge-8, relative rule'), ('EEGNet-8-reg, relative', 'EEGNet-8-reg'),
+    for name, lab in (('Ridge-8, relative', 'Ridge-8, relative rule'), ('EEGNet-8-reg, relative', 'EEGNet-8'),
                       ('Time on task (no EEG)', 'time on task (no EEG)')):
         q = fr[(fr.events == 'abs') & (fr.system == name)].sort_values('fa_h')
         ax.step(q.fa_h, q.det_rate, where='post', color=ALM_COL[name], lw=1.1, label=lab)
@@ -1189,7 +1212,10 @@ def fig_cao(plt, out_dir):
     if not f.exists():
         return
     S = pd.read_csv(f)
-    fig, axs = plt.subplots(1, 3, figsize=(7.0, 2.25), gridspec_kw=dict(width_ratios=[1.1, 1.75, 1.25]))
+    # P9: two rows at 5.4 in ((a) and (c) above, (b) below) so that every label is >= 6.5 pt in print
+    fig = plt.figure(figsize=(5.4, 4.3))
+    gsc = fig.add_gridspec(2, 2, height_ratios=[1, 0.85], width_ratios=[1, 1.15])
+    axs = [fig.add_subplot(gsc[0, 0]), fig.add_subplot(gsc[1, :]), fig.add_subplot(gsc[0, 1])]
     ax = axs[0]
     rng = np.random.default_rng(0)
     cols = [('A_cpz', 'rho', 'deployed', COL['rt']), ('B_cpz', 'rho', 'retrained', COL['green']),
@@ -1199,24 +1225,27 @@ def fig_cao(plt, out_dir):
         ax.scatter(i + rng.uniform(-0.15, 0.15, len(g)), g, s=7, color=col, lw=0, alpha=0.8)
         ax.plot([i - 0.28, i + 0.28], [np.median(g)] * 2, color=COL['red'], lw=1.4)
     ax.axhline(0, color=COL['muted'], ls='--', lw=0.8)
-    ax.set_xticks(range(len(cols)), [c[2] for c in cols], fontsize=6, rotation=20)
+    ax.set_xticks(range(len(cols)), [c[2] for c in cols], fontsize=7, rotation=30, ha='right')
     ax.set_ylabel(r'Spearman $\rho$ with log RT'); ax.set_title('(a) Per subject'); ax.grid(axis='x', visible=False)
     e = Path(out_dir) / 'external_cao2019_example.csv'
     ax = axs[1]
     if e.exists():
         E = pd.read_csv(e)
         ax.plot(E.t_min, E.display, color=COL['rt'], lw=1, label='model output (EMA)')
-        ax.set_ylabel('model output', color=COL['rt'], fontsize=7)
+        ax.set_ylabel('model output', color=COL['rt'], fontsize=7.5)
         for t in E.t_min[E.trigger]:
             ax.axvline(t, color=COL['red'], lw=0.8, ls=':')
         a2 = ax.twinx()
         a2.plot(E.t_min, E.local_rt, color=COL['ink'], lw=0.8, alpha=0.8)
         a2.axhline(2.5 * E.rt0.iloc[0], color=COL['amber'], lw=0.8, ls='--')
-        a2.set_yscale('log'); a2.set_ylabel('local RT (s, log)', fontsize=7); a2.grid(False)
-        a2.tick_params(labelsize=6)
+        a2.set_yscale('log'); a2.set_ylabel('local RT (s, log)', fontsize=7.5); a2.grid(False)
+        from matplotlib.ticker import FuncFormatter, NullFormatter
+        a2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:g}'))  # P9: plain numbers, readable in print
+        a2.yaxis.set_minor_formatter(NullFormatter())
+        a2.tick_params(labelsize=7)
         ax.axvspan(0, 38 * 8 / 60, color=COL['grid'], alpha=0.6, lw=0)
         ax.set_xlabel('time (min)')
-        ax.set_title(f'(b) Session {E.session.iloc[0]} (median $\\rho$)')
+        ax.set_title('(b) Participant with the median $\\rho$')   # P9: no internal session code
     ax = axs[2]
     jf = Path(out_dir) / 'external_cao2019.json'
     if jf.exists():
@@ -1224,18 +1253,23 @@ def fig_cao(plt, out_dir):
         P = P[(P.variant == 'A_cpz') & (P.m == 8)].sort_values('fa_h')
         ax.plot(P.fa_h, P.det_rate, 'o-', ms=3, lw=1.2, color=COL['rt'], label='relative rule')
         ax.plot(P.rand_fa_h, P.rand_det_rate, 's--', ms=3, lw=1, color=COL['off'], label='random, same count')
+        # P9: labels away from the lines, thin arrows to the points
+        arrow = dict(arrowstyle='->', lw=0.6, color=COL['muted'], shrinkA=0, shrinkB=2)
         d = P[P.k == 4].iloc[0]
-        ax.annotate('deployed $k=4$', (d.fa_h, d.det_rate), xytext=(0.9, 0.42), fontsize=6,
-                    arrowprops=dict(arrowstyle='-', lw=0.6, color=COL['muted']))
+        ax.annotate('deployed $k=4$', (d.fa_h, d.det_rate), xytext=(2.3, 0.06), fontsize=7, va='center',
+                    arrowprops=arrow)
         for _, r in P.iterrows():
             if r.k in (1.0, 2.0):
-                ax.text(r.fa_h + 0.15, r.det_rate - 0.02, f'$k={r.k:g}$', fontsize=5.5, va='top')
+                dx = 1.0 if r.k == 1.0 else -1.6      # k=1 to the right (the legend is top left)
+                ax.annotate(f'$k={r.k:g}$', (r.fa_h, r.det_rate), xytext=(r.fa_h + dx, r.det_rate + 0.12),
+                            fontsize=7, ha='center', arrowprops=arrow)
     ax.axvline(1, color=COL['muted'], ls=':', lw=0.8)
     ax.set_xlabel('false alarms per hour'); ax.set_ylabel('episodes detected')
-    ax.set_xlim(0, 6.5); ax.set_ylim(0, 0.7); ax.legend(frameon=False, fontsize=5.5, loc='lower right')
+    ax.set_xlim(0, 6.5); ax.set_ylim(0, 0.8)
+    ax.legend(frameon=False, fontsize=6.5, loc='upper left', handlelength=1.6)
     ax.set_title('(c) Alarm threshold')
     for a in axs:
-        a.tick_params(labelsize=6)
+        a.tick_params(labelsize=7)
     fig.tight_layout(); fig.savefig(FIG / 'cao.pdf'); plt.close(fig)
 
 
@@ -1255,7 +1289,8 @@ def fig_confusion(plt, runs, meta, mask):
                         color='white' if cmn[i, j] > 0.55 else COL['ink'])
         ax.set_xticks(range(3), CLASS_NAMES, fontsize=6.5)
         ax.set_yticks(range(3), CLASS_NAMES, fontsize=6.5)
-        ax.set_title(m); ax.set_xlabel('predicted', fontsize=7); ax.set_ylabel('true', fontsize=7)
+        from .names import readable
+        ax.set_title(readable(m)); ax.set_xlabel('predicted', fontsize=7); ax.set_ylabel('true', fontsize=7)
     fig.tight_layout(); fig.savefig(FIG / 'confusion.pdf'); plt.close(fig)
 
 
@@ -1264,7 +1299,7 @@ def fig_leakage(plt, L):
         return
     pairs = [(n, f'{n}-LOSubO', f'{n}-random10fold') for n in ('LR-8', 'EmoCaps-8', 'EEGNet-8', 'CBraMod-8', 'LaBraM-8')]
     pairs = [x for x in pairs if x[1] in L or x[2] in L]
-    fig, ax = plt.subplots(figsize=(4.6, 0.75 + 0.6 * len(pairs)))
+    fig, ax = plt.subplots(figsize=(4.6, 1.15 + 0.6 * len(pairs)))   # P9: text >= 6.5 pt at the column width
     y = 0
     for name, a, b in pairs:
         for k, (run, c, lab) in enumerate(((a, COL['rt'], 'leave-one-subject-out'),
@@ -1273,14 +1308,16 @@ def fig_leakage(plt, L):
                 continue
             v = np.mean([x['acc'] for x in L[run].values()])
             ax.barh(y - 0.2 + 0.4 * k, v, height=0.38, color=c, label=lab if name == 'LR-8' else None)
-            ax.text(v + 0.01, y - 0.2 + 0.4 * k, f'{100 * v:.1f}%', va='center', fontsize=7)
+            ax.text(v + 0.01, y - 0.2 + 0.4 * k, f'{100 * v:.1f}%', va='center', fontsize=7.5)
         y += 1
     ax.axvline(0.437, color=COL['muted'], ls='--', lw=0.8)
-    ax.text(0.437, len(pairs) - 0.47, ' majority 43.7%', fontsize=6.5, color=COL['muted'], va='center')
+    # P9: label on top of the reference line, outside the frame (it covered the LaBraM bar)
+    ax.text(0.437, 1.01, 'majority 43.7%', transform=ax.get_xaxis_transform(), fontsize=7, color=COL['muted'],
+            ha='center', va='bottom', clip_on=False)
     ax.set_yticks(range(len(pairs)), [p[0] for p in pairs]); ax.set_xlim(0, 1)
     ax.set_xlabel('accuracy'); ax.grid(axis='y', visible=False); ax.invert_yaxis()
-    # legend above the axes so it never covers a bar (TODO P4-7)
-    ax.legend(frameon=False, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=6.5)
+    # legend below the axis title so it never covers a bar (TODO P4-7, P9)
+    ax.legend(frameon=False, loc='upper center', bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=7.5)
     fig.tight_layout(); fig.savefig(FIG / 'leakage.pdf'); plt.close(fig)
 
 
@@ -1353,10 +1390,16 @@ def paper(out_dir, exps, compile_pdf=True):
     equiv_assets(S, GEN, FIG, plt, COL, out_dir)
     from .cao_assets import cao_assets               # P6-2 / P6-3 (only what exists in runs/<date>/)
     cao_assets(S, out_dir, GEN, FIG, plt, COL)
+    from .tests_extra import tests_extra_assets      # P9: all tests of the P4 / P7 / P8 families (supplement)
+    tests_extra_assets(out_dir, GEN)
     from .p7_assets import p7_assets                 # P7 (only what exists in runs/<date>/)
     p7_assets(S, T, out_dir, GEN, FIG, plt, COL)
     from .p8_assets import p8_assets                 # P8 (mock-review experiments)
     p8_assets(S, T, out_dir, GEN)
+    from .p9_assets import p9_assets                 # P9 (second mock review: alarm latency, unsmoothed r, deep settings)
+    p9_assets(out_dir, GEN)
+    from .lcurve import lc_assets                     # P9-F learning curve over the number of training subjects
+    lc_assets(out_dir, GEN, FIG, plt, COL)
     fig_grid(plt)
     fig_main(plt, S)
     fig_paired(plt, S)
@@ -1376,6 +1419,8 @@ def paper(out_dir, exps, compile_pdf=True):
         fig_nested(plt, nested)
     (GEN / 'run_info.tex').write_text(
         f'\\newcommand{{\\rundate}}{{{Path(out_dir).name}}}\n', encoding='utf-8')
+    from .names import relabel_tables                # P9: readable model names in every table (display text only)
+    relabel_tables(GEN)
     print(f'paper assets -> {GEN} and {FIG}')
     if compile_pdf:
         compile_tex()

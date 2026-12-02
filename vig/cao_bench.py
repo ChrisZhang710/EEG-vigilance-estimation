@@ -23,7 +23,7 @@ import numpy as np
 from .cao_data import ALL, CACHE, CALIB, CH30, RAW, load_meta
 from .constants import GREEDY8, SEED
 from .metrics import VM_POSTS, causal_ema, varmatch_params
-from .splits import inner_splits, outer_splits, random_kfold
+from .splits import inner_splits, outer_splits, random_kfold, subsample_train
 
 MONTAGES = {'ours8': list(GREEDY8), 'frontal': ['FP1', 'FP2', 'F7', 'F3', 'FZ', 'F4', 'F8', 'FCZ'],
             'frontal-noFp': ['F7', 'F3', 'FZ', 'F4', 'F8', 'FCZ'],
@@ -33,7 +33,7 @@ MONTAGES = {'ours8': list(GREEDY8), 'frontal': ['FP1', 'FP2', 'F7', 'F3', 'FZ', 
 @dataclass
 class CaoExp:
     name: str
-    model: str                     # linear | probe | eegnet | conformer
+    model: str                     # linear | probe | eegnet | conformer | index (P9-F)
     task: str                      # reg | cls
     montage: str
     mode: str                      # offline | realtime
@@ -205,10 +205,26 @@ def run(e, out_dir, nested=None, log=print):
             continue
         t0 = time.time()
         seed = SEED + 100 * int(test_s)
-        fit = tr[valid[tr]]
         info = {}
-        inner = None if (e.fixed_hp is not None and e.fixed_alpha is not None) else inner_splits(meta['subject'], tr)
-        if e.model in ('linear', 'probe'):
+        k_in = 4
+        if e.extra.get('n_train'):               # P9-F: learning curve, n random training people (inner k = min(4, n))
+            tr, kept = subsample_train(meta['subject'], tr, test_s, int(e.extra['n_train']), int(e.extra.get('draw', 0)))
+            info['train_subjects'] = kept
+            k_in = min(4, len(kept))
+        fit = tr[valid[tr]]
+        inner = None if (e.fixed_hp is not None and e.fixed_alpha is not None) else inner_splits(meta['subject'], tr, k=k_in)
+        if e.model == 'index':                   # P9-F: fixed spectral index (as SEED-VIG Index-8), EMA + affine map only
+            from .experiment import _choose_alpha as _ca
+            Z = de_features(e.mode, meta)[:, [ALL.index(c) for c in MONTAGES[e.montage]]]
+            w = np.asarray(e.extra.get('weights', [1.0, 1.0, 0.0, -1.0]), float)
+            idx = (Z * w[None, None, :]).sum(-1).mean(1).astype(np.float64)
+            alpha, sc = _ca(idx[tr], tr, 'reg', meta, mask, e.fixed_alpha)
+            sm = causal_ema(idx[tr], alpha, meta['session'][tr])
+            mt = mask[tr]
+            slope, icpt = np.polyfit(sm[mt], target[tr][mt], 1)
+            o = icpt + slope * idx[te]
+            info.update(alpha=alpha, inner_score=sc, hp={'intercept': float(icpt), 'slope': float(slope)})
+        elif e.model in ('linear', 'probe'):
             Xc = X
             if e.montage == 'cao8':
                 ch = nested[int(test_s)]

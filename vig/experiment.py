@@ -23,7 +23,7 @@ import numpy as np
 from .constants import CALIB_WINDOWS, GREEDY8, SEED
 from .data import channel_idx, load_de, load_meta, load_raw
 from .metrics import ALPHAS, VM_POSTS, causal_ema, select_score, varmatch_params
-from .splits import inner_splits, outer_splits, random_kfold
+from .splits import inner_splits, outer_splits, random_kfold, subsample_train
 
 
 @dataclass
@@ -145,8 +145,13 @@ def run(exp, out_dir, nested=None, log=print):
         ch = channel_idx(resolve_channels(exp, test_s, nested))
         seed = SEED + 100 * int(test_s) + 1000 * int(exp.extra.get('seed_offset', 0))   # P8: extra seeds
         info = {'channels': [c for c in resolve_channels(exp, test_s, nested)]}
+        k_in = 4
+        if exp.extra.get('n_train'):             # P9-F: learning curve, n random training subjects (inner k = min(4, n))
+            tr, kept = subsample_train(meta['subject'], tr, test_s, int(exp.extra['n_train']), int(exp.extra.get('draw', 0)))
+            info['train_subjects'] = kept
+            k_in = min(4, len(kept))
         inner = None if (exp.fixed_hp is not None and exp.fixed_alpha is not None) \
-            else inner_splits(meta['subject'], tr)
+            else inner_splits(meta['subject'], tr, k=k_in)
 
         if exp.model == 'linear':
             Xc = X if (exp.extra.get('emb') or exp.extra.get('feat')) else X[:, ch, :]
