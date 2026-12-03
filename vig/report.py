@@ -167,6 +167,14 @@ FAMILIES = [
     ('P8 new deep variants vs linear, classification, real-time', 'realtime', 'LR-8',
      ['EEGNet-8-cls-incEA-E40', 'Conformer-8-cls-E40', 'LaBraM-8-cls-recipe', 'CBraMod-8-cls-full-lr1e5'],
      ['macroF1', 'balAcc']),
+    # P9-M (2026-12-03) fatigue / vigilance networks vs linear (own families, as P4 / P7 / P8; the joint 8-model
+    # comparison is in vig/equiv.py and the seed check in vig/p8.py)
+    ('P9 fatigue networks vs linear, regression, real-time', 'realtime', 'Ridge-8',
+     ['VIGNet-8-reg', 'ICNN-8-reg'], ['r', 'ccc', 'rmse']),
+    ('P9 fatigue networks vs linear, regression, offline', 'offline', 'Ridge-8',
+     ['VIGNet-8-reg', 'ICNN-8-reg'], ['r', 'ccc', 'rmse']),
+    ('P9 fatigue networks vs linear, classification, real-time', 'realtime', 'LR-8',
+     ['VIGNet-8-cls', 'ICNN-8-cls'], ['macroF1', 'balAcc']),
 ]
 
 
@@ -332,11 +340,11 @@ def collect(out_dir, exps, verbose=True):
         out, mask, inf = load_run(out_dir, e.name)
         sc = score_run(out, mask, e.task, meta)
         base = e.name.split('__', 1)[1]
-        if block in ('main', 'scale', 'drift', 'p2', 'p4', 'p4_2', 'p7_ea', 'p7_fm', 'p7_calib', 'p8', 'p8_gpu'):
+        if block in ('main', 'scale', 'drift', 'p2', 'p4', 'p4_2', 'p7_ea', 'p7_fm', 'p7_calib', 'p8', 'p8_gpu', 'p9_fatigue'):
             S[(e.mode, base)] = sc; runs[(e.mode, base)] = out; info[(e.mode, base)] = inf
         elif block == 'leakage':
             L[base] = sc
-        else:
+        elif block == 'legacy':             # other blocks (e.g. p9_bw50) are analysed by their own step
             k = 'r' if e.task == 'reg' else 'macroF1'
             legacy.append({'run': e.name, 'metric': k, 'value': np.mean([v[k] for v in sc.values()]),
                            'expected (RESULTS.md 2026-11-18)': e.note})

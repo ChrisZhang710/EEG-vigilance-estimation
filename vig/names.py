@@ -16,7 +16,8 @@ the other generated files and are not touched, and run names in runs/ are unchan
 import re
 from pathlib import Path
 
-ARCH = {'Conformer': 'EEG-Conformer', 'Shallow': 'ShallowConvNet', 'CBraModLP': 'CBraMod', 'Probe': 'CBraMod probe'}
+ARCH = {'Conformer': 'EEG-Conformer', 'Shallow': 'ShallowConvNet', 'CBraModLP': 'CBraMod', 'Probe': 'CBraMod probe',
+        'ICNN': 'InterpretableCNN', 'Deformer': 'EEG-Deformer'}          # P9-M
 SUFFIX = {  # longest first
     'EAtr-incEAte': 'EA in training, incremental EA at test',
     'incEA-E40': 'incremental EA, $\\leq$40 epochs',
@@ -36,7 +37,7 @@ SUFFIX = {  # longest first
 MONT = {'ours8': 'our 8', 'cao8': 're-selected 8', 'all30': 'all 30', 'frontal-noFp': 'frontal without Fp',
         'frontal': 'frontal', 'unicorn-default': 'Unicorn default'}
 _SUF = '|'.join(re.escape(k) for k in sorted(SUFFIX, key=len, reverse=True))
-_RUN = re.compile(r'(?<![\w@{-])(EEGNet|ShallowConvNet|Shallow|EEG-Conformer|Conformer|EmoCaps|CBraModLP|CBraMod|LaBraM|LR|Ridge|Probe)-'
+_RUN = re.compile(r'(?<![\w@{-])(EEGNet|ShallowConvNet|Shallow|EEG-Conformer|Conformer|EmoCaps|CBraModLP|CBraMod|LaBraM|LR|Ridge|Probe|VIGNet|ICNN|Deformer)-'
                   r'(8|17|nested8|ours8|cao8|all30|frontal-noFp|frontal|unicorn-default)'
                   r'(?:-(reg|cls))?((?:-(?:' + _SUF + r'))*)(?![\w-])')
 

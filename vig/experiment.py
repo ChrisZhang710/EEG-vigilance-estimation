@@ -50,13 +50,17 @@ _TEST_NORM = {}                     # P7-1: test-side normalisation, computed on
 
 def raw_features(exp, channels):
     kind = 'offline' if exp.mode == 'offline' else 'causal'
+    if exp.model == 'vignet':                   # P9-M: VIGNet takes the DE of Ridge (offline smoothed / real-time causal)
+        E = load_de('lds' if exp.mode == 'offline' else 'causal', exp.norm or ('full' if exp.mode == 'offline' else 'calib'))
+        return np.ascontiguousarray(E[:, channel_idx(channels)], dtype=np.float32)
     if exp.model in ('cbramod', 'labram'):      # 200 Hz, 0.3-75 Hz + 50 Hz notch, units of 100 uV (the checkpoint's input)
         return load_raw(kind, None, channels, mode='none', fs=200)
-    return load_raw(kind, 'full' if exp.mode == 'offline' else 'calib', channels, mode=exp.raw_norm)
+    variant = 'bw50' if exp.extra.get('raw_band') == 50 else ''     # P9-H: 1-50 Hz band-pass (real time only)
+    return load_raw(kind, 'full' if exp.mode == 'offline' else 'calib', channels, mode=exp.raw_norm, variant=variant)
 
 
 def features(exp):
-    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'time'):
+    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'time'):
         return None                     # loaded per channel set (see raw_features); 'time' uses no signal
     feat = exp.extra.get('feat')
     if feat:                            # P8: precomputed per-window features data/<feat>.npy, [N, F] or [N, C, B]
@@ -120,7 +124,7 @@ def run(exp, out_dir, nested=None, log=print):
     else:
         splits = random_kfold(meta['label'])
     gpu, gpu_ch = None, None
-    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram'):
+    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer'):
         import torch
         from .models import device
         tgt_gpu = torch.from_numpy(target).to(device())
@@ -223,7 +227,7 @@ def run(exp, out_dir, nested=None, log=print):
             o = emocaps_fit_predict(Xc[tr], target[tr], [Xc[te]], exp.task, seed)[0]
             info.update(alpha=alpha, inner_score=sc)
 
-        elif exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram'):
+        elif exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer'):
             import torch
             from .models import DEEP_EPOCHS, EEGNET_HP, eegnet_train
             names = tuple(info['channels'])

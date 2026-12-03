@@ -103,7 +103,9 @@ MLABEL = {'acc': 'Acc.', 'macroF1': 'macro-F1', 'balAcc': r'bal.\ acc.', 'r': '$
 
 P4_ROWS = [('Ridge-8', 'LR-8'), ('EEGNet-8-reg', 'EEGNet-8-cls'), ('Shallow-8-reg', 'Shallow-8-cls'),
            ('Conformer-8-reg', 'Conformer-8-cls'), ('CBraMod-8-reg', 'CBraMod-8-cls'),
-           ('LaBraM-8-reg', 'LaBraM-8-cls'), ('CBraModLP-8-reg', 'CBraModLP-8-cls'), ('Ridge-17', 'LR-17'),
+           ('LaBraM-8-reg', 'LaBraM-8-cls'), ('CBraModLP-8-reg', 'CBraModLP-8-cls'),
+           ('VIGNet-8-reg', 'VIGNet-8-cls'), ('ICNN-8-reg', 'ICNN-8-cls'),        # P9-N fatigue networks
+           ('Ridge-17', 'LR-17'),
            ('EEGNet-17-reg', 'EEGNet-17-cls'), ('Shallow-17-reg', 'Shallow-17-cls'),
            ('Conformer-17-reg', 'Conformer-17-cls'), ('CBraMod-17-reg', 'CBraMod-17-cls'),
            ('LaBraM-17-reg', 'LaBraM-17-cls'), ('CBraModLP-17-reg', 'CBraModLP-17-cls')]
@@ -125,9 +127,11 @@ def p4_assets(S, T):
                         v = np.mean([x[m] for x in S[(mode, n)].values()])
                         cells.append(f'{v:.3f}' if m != 'sdratio' else f'{v:.2f}')
                         lines.append(f'\\expandafter\\def\\csname p4@{mode}@{n}@{m}\\endcsname{{{cells[-1]}}}')
+                        fat = n.startswith(('VIGNet-', 'ICNN-'))     # P9-N: own families ('P9 fatigue networks ...')
                         t = T[(T.B == n) & (T.metric == m) & (T.A.isin(['Ridge-8', 'LR-8']))
                               & (T.family.str.startswith('P4 ') == (n in P4_REG + P4_CLS))
-                              & T.family.str.match(r'(P4 )?(Classification|Regression|classification|regression)')
+                              & T.family.str.match(r'P9 fatigue networks vs linear, ' if fat else
+                                                   r'(P4 )?(Classification|Regression|classification|regression)')
                               & T.family.str.contains('real-time' if mode == 'realtime' else 'offline')]
                         if not t.empty:
                             p = t.p_holm.iloc[0]
@@ -138,7 +142,7 @@ def p4_assets(S, T):
                         cells.append('--')
             name = (reg.replace('-reg', '').replace('Shallow', 'ShallowConvNet').replace('Conformer', 'EEG-Conformer')
                     .replace('CBraModLP-', 'CBraMod probe-').replace('CBraMod-', 'CBraMod FT-')
-                    .replace('LaBraM-', 'LaBraM FT-'))
+                    .replace('LaBraM-', 'LaBraM FT-').replace('ICNN-', 'InterpretableCNN-'))
             if reg.startswith('Ridge'):
                 name = f'Ridge / LR-{reg.split("-")[1]}'
             rows.append(f'{"Offline" if mode == "offline" else "Real time"} & {name} & ' + ' & '.join(cells))
@@ -634,7 +638,11 @@ def alarm_assets(out_dir, plt, runs, info, meta):
 
     # figure: trade-off fronts (top) + example timeline (bottom)
     fig = plt.figure(figsize=(5.4, 5.3))          # P9: 5.4 in; legends outside the data
-    gs = fig.add_gridspec(2, 3, height_ratios=[1.15, 1], width_ratios=[1, 1, 0.8])
+    gs = fig.add_gridspec(3, 2, height_ratios=[1.15, 0.3, 1])
+    # P9-J: three leading systems in bold with operating points; the other EEG systems as one thin grey bundle
+    lead = {'Ridge-8, relative': dict(color='#1D4ED8', ls='-', lab='Ridge-8, rel.'),
+            'Ridge-8, absolute': dict(color='#4B5563', ls='--', lab='Ridge-8, abs.'),
+            'Time on task (no EEG)': dict(color='#DC2626', ls='-', lab='Time on task (no EEG)')}
     handles = {}
     for j, (kind, title) in enumerate((('abs', 'PERCLOS $\\geq$ 0.70'),
                                        ('rel', 'baseline + 0.30'))):
@@ -643,21 +651,32 @@ def alarm_assets(out_dir, plt, runs, info, meta):
             q = fr[(fr.events == kind) & (fr.system == name)].sort_values('fa_h')
             if q.empty:
                 continue
-            h, = ax.step(q.fa_h, q.det_rate, where='post', color=ALM_COL[name], lw=1.2, label=name)
-            handles.setdefault(name, h)
-            s = summ[(summ.events == kind) & (summ.system == name)].iloc[0]
-            ax.plot(s.fa_h, s.det_rate, marker='o', ms=5, color=ALM_COL[name], mec='white', mew=0.8, zorder=4)
-        ax.axvline(FA_BUDGET, color=COL['muted'], ls=':', lw=0.8)
+            if name in lead:
+                st = lead[name]
+                h, = ax.step(q.fa_h, q.det_rate, where='post', color=st['color'], ls=st['ls'], lw=2.0, zorder=3)
+                handles.setdefault(st['lab'], h)
+                s = summ[(summ.events == kind) & (summ.system == name)].iloc[0]
+                ax.plot(s.fa_h, s.det_rate, marker='o', ms=6.5, color=st['color'], mec='white', mew=1.0, zorder=5)
+            else:
+                h, = ax.step(q.fa_h, q.det_rate, where='post', color='#B8BEC8', lw=0.8, zorder=2)
+                handles.setdefault('Other EEG models (5 deep, Ridge-8 + VM)', h)
+        ax.axvline(FA_BUDGET, color=COL['muted'], ls=':', lw=0.8, zorder=1)
         ax.set_xlim(0, 6); ax.set_ylim(0, 1.02)
         ax.set_xlabel('false alarms / h'); ax.set_title(f'Events: {title}', fontsize=8)
         if j == 0:
             ax.set_ylabel('detection rate')
         else:
             ax.tick_params(labelleft=False)
-    lax = fig.add_subplot(gs[0, 2]); lax.axis('off')
-    lax.legend(list(handles.values()),
-               [n.replace('-reg, relative', ', rel.').replace(', relative', ', rel.').replace(', absolute', ', abs.')
-                for n in handles], frameon=False, fontsize=6.5, loc='center left', borderaxespad=0, handlelength=1.4)
+    order = ['Ridge-8, rel.', 'Ridge-8, abs.', 'Time on task (no EEG)', 'Other EEG models (5 deep, Ridge-8 + VM)']
+    from matplotlib.lines import Line2D             # P9-K: what the lines and the dots are (proxy entries)
+    hl = [handles[k] for k in order if k in handles] + [
+        Line2D([], [], color='#6B7280', lw=0.8),
+        Line2D([], [], ls='none', marker='o', ms=6.5, color='#6B7280', mec='white', mew=1.0)]
+    ll = [k for k in order if k in handles] + ['line: one setting for all subjects, best in hindsight',
+                                               'dot: setting chosen on the other subjects (reported)']
+    lax = fig.add_subplot(gs[1, :]); lax.axis('off')
+    lax.legend(hl, ll, frameon=False, fontsize=6.5, loc='center', ncol=2, borderaxespad=0, handlelength=2.4,
+               columnspacing=1.5)
     # timeline: median subject by Ridge-8 relative detection, its own nested setting
     S = sessions(meta, {'Ridge-8': runs[('realtime', 'Ridge-8')]}, {'Ridge-8': info[('realtime', 'Ridge-8')]})
     o = op[(op.events == 'abs') & (op.system == 'Ridge-8, relative') & (op.n_ev > 0)].copy()
@@ -665,7 +684,7 @@ def alarm_assets(out_dir, plt, runs, info, meta):
     subj = int(o.sort_values('score').iloc[len(o) // 2].subject)
     r = o[o.subject == subj].iloc[0]
     sess = next(s for s in S if s['subject'] == subj)
-    ax = fig.add_subplot(gs[1, :])
+    ax = fig.add_subplot(gs[2, :])
     tm = np.arange(len(sess['y'])) * 8 / 60
     for s0, e0 in true_events(sess['y'], 'abs'):
         ax.axvspan(tm[s0], tm[e0 - 1], color='#fee2e2', lw=0)
@@ -683,6 +702,8 @@ def alarm_assets(out_dir, plt, runs, info, meta):
     ax.axvspan(0, CALIB_WINDOWS * 8 / 60, color=COL['grid'], lw=0)
     ax.set_ylim(-0.05, 1.05); ax.set_ylabel('PERCLOS'); ax.set_xlabel('time in session (min)')
     ax2.set_ylabel('output (calib. SD)', color=COL['rt']); ax2.tick_params(axis='y', colors=COL['rt'])
+    from matplotlib.ticker import MaxNLocator
+    ax2.yaxis.set_major_locator(MaxNLocator(integer=True))   # P9-K: keep integer ticks after the taller legend row
     ax2.spines['right'].set_visible(True)
     ax.set_title(f'Subject {subj}, relative rule ($\\alpha$={r.alpha:g}, k={r.level:g}, m={int(r.m)}); '
                  'shaded = true events', loc='left', fontsize=8, pad=18)

@@ -26,7 +26,9 @@ from .metrics import holm
 
 MARGIN = {'r': 0.05, 'ccc': 0.05, 'rmse': 0.01, 'macroF1': 0.05, 'balAcc': 0.05}
 DEEP = [('EEGNet', 'EEGNet-8'), ('ShallowConvNet', 'Shallow-8'), ('EEG-Conformer', 'Conformer-8'),
-        ('CBraMod FT', 'CBraMod-8'), ('LaBraM FT', 'LaBraM-8')]
+        ('CBraMod FT', 'CBraMod-8'), ('LaBraM FT', 'LaBraM-8'),
+        # P9-M fatigue / vigilance networks (Holm over the 7 deep models within mode x reference x metric)
+        ('VIGNet', 'VIGNet-8'), ('InterpretableCNN', 'ICNN-8')]
 REG_REF = 'Ridge-8'
 CLS_REFS = ['LR-8', 'Ridge-8-VM']
 MLAB = {'r': '$r$', 'ccc': 'CCC', 'rmse': 'RMSE', 'macroF1': 'macro-F1', 'balAcc': 'bal.\\ acc.'}
@@ -130,8 +132,9 @@ def equiv_assets(S, gen, fig_dir, plt, col, out_dir=None):
     (Path(gen) / 'tab_equiv.tex').write_text('\n'.join(body) + '\n', encoding='utf-8')
     # forest plot (P9: 6.5 in wide for the supplement's text width, two rows, tick labels only on the left panel of a row)
     from matplotlib.ticker import MaxNLocator
-    fig = plt.figure(figsize=(6.5, 5.4))
-    outer = fig.add_gridspec(2, 1, height_ratios=[5, 10], hspace=0.42)
+    nd = len(DEEP)                     # P9-M: height grows with the number of deep models (5 -> 8)
+    fig = plt.figure(figsize=(6.5, 1.6 + 0.76 * nd))
+    outer = fig.add_gridspec(2, 1, height_ratios=[nd, 2 * nd], hspace=0.42 * 5 / nd + 0.1)
     top = outer[0].subgridspec(1, 3, wspace=0.12)
     bot = outer[1].subgridspec(1, 3, wspace=0.12, width_ratios=[1, 1, 0.62])
     panels = [(fig.add_subplot(top[0, k]), m, k == 0) for k, m in enumerate(['r', 'ccc', 'rmse'])]

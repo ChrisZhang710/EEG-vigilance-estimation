@@ -69,11 +69,11 @@ def load_de(kind, norm, calib=CALIB_WINDOWS):
     return zscore_sessions(E, load_meta()['session'], norm, calib)
 
 
-def load_raw(kind, norm, channels, calib=CALIB_WINDOWS, mode='ea', fs=128):
+def load_raw(kind, norm, channels, calib=CALIB_WINDOWS, mode='ea', fs=128, variant=''):
     """-> [N, len(channels), 1024] float32, per-session z-score or Euclidean alignment.
     Channels are selected BEFORE normalising: EA whitening mixes channels, so an
     8-channel model must never see statistics of the other 9 electrodes."""
-    X = np.load(DATA / 'raw_cache' / f'raw{fs}_{kind}.npy', mmap_mode='r')
+    X = np.load(DATA / 'raw_cache' / f'raw{fs}{variant}_{kind}.npy', mmap_mode='r')   # P9-H: variant 'bw50' = 1-50 Hz
     ch = channel_idx(channels)
     if mode == 'none':
         return np.ascontiguousarray(X[:, ch], dtype=np.float32)

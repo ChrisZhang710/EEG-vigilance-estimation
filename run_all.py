@@ -42,7 +42,8 @@ sys.path.insert(0, str(ROOT))
 
 from vig.experiment import Exp  # noqa: E402
 
-GPU_MODELS = {'emocaps', 'eegnet', 'shallow', 'conformer', 'cbramod', 'labram'}
+OPT_IN_BLOCKS = {'p9_deformer'}          # P9-N: EEG-Deformer stopped, kept for a possible reviewer request
+GPU_MODELS = {'emocaps', 'eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer'}
 
 
 def load_experiments(path=ROOT / 'configs' / 'experiments.yaml'):
@@ -87,6 +88,8 @@ def main():
         exps = load_experiments()
         if a.block:
             exps = [x for x in exps if x[0] == a.block]
+        else:                                    # opt-in blocks (not in the paper): run only with --block
+            exps = [x for x in exps if x[0] not in OPT_IN_BLOCKS]
         if a.only:
             keys = a.only.split(',')
             exps = [x for x in exps if any(k in x[1].name for k in keys)]

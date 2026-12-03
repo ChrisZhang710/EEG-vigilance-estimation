@@ -44,6 +44,7 @@ from scipy import stats
 
 from .constants import CALIB_WINDOWS, DATA, GREEDY8, N_WIN
 from .metrics import causal_ema, ccc, holm, pearson
+from .equiv import N_BOOT
 
 WIN_S = 8
 SEED8 = 20261130
@@ -223,7 +224,8 @@ def level_transfer(out_dir):
 # ----------------------------------------------------------------------------- symmetric variance matching
 VM_RUNS = ['Ridge-8', 'EEGNet-8-reg', 'EEGNet-8-reg-incEA', 'Shallow-8-reg', 'Conformer-8-reg', 'CBraMod-8-reg',
            'LaBraM-8-reg', 'CBraModLP-8-reg', 'CBraMod-8-reg-partial', 'CBraMod-8-reg-full', 'EEGNet-8-reg-incEA-E40',
-           'Conformer-8-reg-E40', 'LaBraM-8-reg-recipe', 'CBraMod-8-reg-full-lr1e5', 'Index-8']
+           'Conformer-8-reg-E40', 'LaBraM-8-reg-recipe', 'CBraMod-8-reg-full-lr1e5', 'Index-8',
+           'VIGNet-8-reg', 'ICNN-8-reg']     # P9-N fatigue networks
 
 
 def symmetric_vm(out_dir):
@@ -279,7 +281,12 @@ def symmetric_vm(out_dir):
 
 # ----------------------------------------------------------------------------- seeds
 SEED_SETS = {'EEGNet-8-reg': ('r', 'ccc', 'rmse'), 'EEGNet-8-cls': ('macroF1', 'balAcc'),
-             'Conformer-8-reg': ('r', 'ccc', 'rmse'), 'Conformer-8-cls': ('macroF1', 'balAcc')}
+             'Conformer-8-reg': ('r', 'ccc', 'rmse'), 'Conformer-8-cls': ('macroF1', 'balAcc'),
+             # P9-L: the other end-to-end / fine-tuned regressors of the main table (+ the LaBraM authors' recipe)
+             'Shallow-8-reg': ('r', 'ccc', 'rmse'), 'CBraMod-8-reg': ('r', 'ccc', 'rmse'),
+             'LaBraM-8-reg': ('r', 'ccc', 'rmse'), 'LaBraM-8-reg-recipe': ('r', 'ccc', 'rmse'),
+             # P9-M fatigue networks (Holm family of the main-table regressors: 5 -> 7)
+             'VIGNet-8-reg': ('r', 'ccc', 'rmse'), 'ICNN-8-reg': ('r', 'ccc', 'rmse')}
 
 
 def seeds(out_dir):
@@ -302,15 +309,26 @@ def seeds(out_dir):
             per_seed = [np.mean([v[mtr] for v in sc[n].values()]) for n in names]
             avg = {s: np.mean([sc[n][s][mtr] for n in names]) for s in ref}
             d = np.array([avg[s] - ref[s][mtr] for s in ref])
+            # P9-L: seed-mean - reference (raw; for RMSE positive = deep worse), subject bootstrap 95% CI as equiv.paired
+            bm = np.random.default_rng(0).choice(d, (N_BOOT, len(d))).mean(1)
             rows.append(dict(model=base, metric=mtr, n_seeds=len(names),
                              seed_means=' / '.join(f'{x:.3f}' for x in per_seed), mean=float(np.mean(per_seed)),
                              seed_sd=float(np.std(per_seed, ddof=1)), ref=float(np.mean([ref[s][mtr] for s in ref])),
-                             p_vs_linear=_wil(d)))
+                             diff=float(d.mean()), ci_lo=float(np.percentile(bm, 2.5)),
+                             ci_hi=float(np.percentile(bm, 97.5)), p_vs_linear=_wil(d)))
     D = pd.DataFrame(rows)
     if len(D):
-        for base in D.model.unique():
+        # classifiers: Holm over the metrics of each model (as P8). P9-L: the five main-table regressors: Holm over the
+        # models within each metric; the LaBraM authors' recipe (an extra variant) keeps its uncorrected p
+        rec = D.model.str.endswith('-recipe')
+        reg = D.model.str.endswith('-reg')
+        for base in D[~reg & ~rec].model.unique():
             i = D.model == base
             D.loc[i, 'p_holm'] = holm(D.loc[i, 'p_vs_linear'].values)
+        for mtr in D[reg].metric.unique():
+            i = reg & (D.metric == mtr)
+            D.loc[i, 'p_holm'] = holm(D.loc[i, 'p_vs_linear'].values)
+        D.loc[rec, 'p_holm'] = D.loc[rec, 'p_vs_linear']
     D.to_csv(Path(out_dir) / 'p8_seeds.csv', index=False)
     return D
 

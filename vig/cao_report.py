@@ -109,6 +109,9 @@ def tests(S):
                 [f'Ridge-{mt}-VM', f'EEGNet-{mt}-reg', f'Conformer-{mt}-reg', f'Probe-{mt}-reg'], REG_M)
             fam(f'models {mt} (LR)', mode, f'LR-{mt}', [f'EEGNet-{mt}-cls', f'Conformer-{mt}-cls', f'Probe-{mt}-cls'],
                 CLS_M)
+        # P9-M fatigue / vigilance networks: own family, so the P6-2 families (and Table 8) are unchanged
+        fam('P9 fatigue networks ours8 (Ridge)', mode, 'Ridge-ours8',
+            ['VIGNet-ours8-reg', 'ICNN-ours8-reg'], REG_M)
         fam('baselines (Ridge)', mode, 'Ridge-ours8', ['Mean'], ('rmse',))
         fam('baselines (LR)', mode, 'LR-ours8', ['Chance', 'Majority'], CLS_M)
     # offline vs real time, Ridge / LR ours8

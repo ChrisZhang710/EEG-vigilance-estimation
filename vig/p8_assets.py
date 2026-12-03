@@ -227,9 +227,14 @@ DEEP_ROWS = [('EEGNet-8-reg-incEA', 'EEGNet-8-cls-incEA', r'EEGNet-8, incrementa
               'P8 CBraMod low backbone lr'),
              None,
              ('CBraModLP-8-reg', 'CBraModLP-8-cls', 'CBraMod-8 probe (frozen encoder)', None),
-             ('Index-8', None, 'Spectral index (no learnt weights)', None)]
+             ('Index-8', None, 'Spectral index (no learnt weights)', None),
+             None,     # P9-M fatigue / vigilance networks
+             ('VIGNet-8-reg', 'VIGNet-8-cls', 'VIGNet-8 (DE input)', None),
+             ('ICNN-8-reg', 'ICNN-8-cls', 'InterpretableCNN-8', None)]
 LINEAR_FAMS = ('P8 new deep variants vs linear', 'P7 fine-tuning vs linear', 'P4 regression, real-time',
-               'P4 classification, real-time', 'P7 EA variants vs linear')
+               'P4 classification, real-time', 'P7 EA variants vs linear',
+               'P9 fatigue networks vs linear, regression, real-time',
+               'P9 fatigue networks vs linear, classification, real-time')
 
 
 def _lin_p(T, ref, run, m):
@@ -338,6 +343,66 @@ def deep_table(S, T, out_dir, tab):
             rows.append(' & '.join(cells))
     tab('tab_p8_deep.tex', r'Real time & epochs & $r$ & CCC & RMSE & CCC$_\text{VM}$ & RMSE$_\text{VM}$ & macro-F1',
         rows, 'lccccccc')
+    if sd.exists():
+        seeds_table(pd.read_csv(sd))
+
+
+SEED_LAB = [('EEGNet-8-reg', 'EEGNet-8'), ('Shallow-8-reg', 'ShallowConvNet-8'), ('Conformer-8-reg', 'EEG-Conformer-8'),
+            ('CBraMod-8-reg', 'CBraMod-8'), ('LaBraM-8-reg', 'LaBraM-8'),
+            ('VIGNet-8-reg', 'VIGNet-8'), ('ICNN-8-reg', 'InterpretableCNN-8'),
+            ('LaBraM-8-reg-recipe', "LaBraM-8, authors' recipe")]
+
+
+def seeds_table(D):
+    """P9-L: p8@seed@<model>@<r|ccc|rmse>@<mean|range|p|diff|ci_lo|ci_hi> for every regressor with >= 2 seeds
+    (diff = seed mean - Ridge-8, subject bootstrap 95% CI; p = Wilcoxon, Holm over the regressors within each metric)
+    and generated/tab_seeds.tex (real-time regression, SEED-VIG)."""
+    from .paper import GEN, fmt_p
+    R = D[D.model.isin([k for k, _ in SEED_LAB])]
+    if not len(R):
+        return
+    for x in R.itertuples():
+        vals = [float(v) for v in str(x.seed_means).split(' / ')]
+        pre = f'seed@{x.model}@{x.metric}'
+        _m(f'{pre}@mean', float(x.mean))
+        _m(f'{pre}@range', f'{min(vals):.3f}--{max(vals):.3f}')
+        _m(f'{pre}@p', float(x.p_holm), 'P')
+        _m(f'{pre}@diff', float(x.diff), '{:+.3f}')
+        _m(f'{pre}@ci_lo', float(x.ci_lo), '{:+.3f}')
+        _m(f'{pre}@ci_hi', float(x.ci_hi), '{:+.3f}')
+    fam = int(((R.metric == 'r') & (R.n_seeds >= 2) & ~R.model.str.endswith('-recipe')).sum())
+    ref = R[R.metric == 'r'].ref.iloc[0]
+    refc = R[R.metric == 'ccc'].ref.iloc[0]
+    body = [r'{\scriptsize', r'\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccccccc@{}}', r'\toprule',
+            r' & \multicolumn{3}{c}{$r$ by seed} & & & & & \\', r'\cmidrule(lr){2-4}',
+            r'Model & 0 & 1 & 2 & Mean $r$ & SD & CCC & $p_{\text{Holm}}$ & $\Delta r$ [95\% CI] \\', r'\midrule',
+            f'Ridge-8 (reference) & \\multicolumn{{3}}{{c}}{{deterministic}} & {ref:.3f} & -- & {refc:.3f} & & \\\\',
+            r'\midrule']
+    for key, lab in SEED_LAB:
+        if key.endswith('-recipe'):
+            body.append(r'\midrule')
+            lab += r'$^{\dagger}$'
+        x = R[(R.model == key) & (R.metric == 'r')]
+        c = R[(R.model == key) & (R.metric == 'ccc')]
+        if not len(x):
+            continue
+        x = x.iloc[0]
+        vals = [f'{float(v):.3f}' for v in str(x.seed_means).split(' / ')] + ['--'] * 3
+        p = '$' + fmt_p(float(x.p_holm)) + '$'
+        if x.p_holm < 0.05:
+            p = r'{\boldmath' + p + '}'
+        body.append(f'{lab} & {" & ".join(vals[:3])} & {x["mean"]:.3f} & {x.seed_sd:.3f} & '
+                    f'{(c.iloc[0]["mean"] if len(c) else float("nan")):.3f} & {p} & '
+                    f'{x["diff"]:+.3f} [{x.ci_lo:+.3f}, {x.ci_hi:+.3f}] \\\\')
+    body += [r'\bottomrule',
+             r'\end{tabular*}', r'\par\smallskip{\raggedright',
+             r'SEED-VIG, real-time regression, 21 LOSO folds; seeds 0/1/2 = '
+             r'\texttt{seed\_offset} 0/1/2, all other settings as in the main table. Mean and SD over the seed means; '
+             r'CCC is the mean over seeds. $p_{\text{Holm}}$: paired Wilcoxon of the per-subject seed-averaged $r$ '
+             f'against Ridge-8, Holm over the {fam} models. $\\Delta r$ = seed mean $-$ Ridge-8 (negative = Ridge-8 '
+             r"higher), subject bootstrap 95\% CI. $^{\dagger}$Extra variant (LaBraM fine-tuned with its authors'"
+             r" recipe, every training window), not in the Holm family; its $p$ is uncorrected.\par}}"]
+    (GEN / 'tab_seeds.tex').write_text('\n'.join(body) + '\n', encoding='utf-8')
 
 
 # ----------------------------------------------------------------------------- alarms

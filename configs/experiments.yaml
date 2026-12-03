@@ -215,3 +215,60 @@ legacy:
     - {name: legacy-Ridge-8,     mode: offline,  model: linear, task: reg, fixed_hp: {alpha: 10.0}, fixed_alpha: 0.0, score_all: true, note: "RESULTS.md: r 0.658"}
     - {name: legacy-LR-8-RT,     mode: realtime, model: linear, task: cls, fixed_hp: {C: 0.1},     fixed_alpha: 0.9, score_all: true, note: "RESULTS.md: F1 0.411"}
     - {name: legacy-Ridge-8-RT,  mode: realtime, model: linear, task: reg, fixed_hp: {alpha: 10.0}, fixed_alpha: 0.9, score_all: true, note: "RESULTS.md: r 0.680"}
+
+# P9-H (2026-12-02): end-to-end networks with a 1-50 Hz band-pass (data/raw_cache/raw128bw50_causal.npy,
+# python -c "from vig.prepare import prepare_raw128_bw50; prepare_raw128_bw50()"); everything else as the
+# originals. Seeds as the P8 seed check (seed_offset 1 / 2), so the comparison with 1-40 Hz is seed-matched.
+p9_bw50:
+  modes: [realtime]
+  experiments:
+    - {name: EEGNet-8-reg-bw50,       model: eegnet,    task: reg, channels: greedy8, extra: {raw_band: 50}}
+    - {name: Conformer-8-reg-bw50,    model: conformer, task: reg, channels: greedy8, extra: {raw_band: 50}}
+    - {name: EEGNet-8-reg-bw50-s2,    model: eegnet,    task: reg, channels: greedy8, extra: {raw_band: 50, seed_offset: 1}}
+    - {name: Conformer-8-reg-bw50-s2, model: conformer, task: reg, channels: greedy8, extra: {raw_band: 50, seed_offset: 1}}
+    - {name: EEGNet-8-reg-bw50-s3,    model: eegnet,    task: reg, channels: greedy8, extra: {raw_band: 50, seed_offset: 2}}
+    - {name: Conformer-8-reg-bw50-s3, model: conformer, task: reg, channels: greedy8, extra: {raw_band: 50, seed_offset: 2}}
+
+# P9-L (2026-12-03): two more seeds (seed_offset 1 / 2) for the other end-to-end / fine-tuned models of the main table,
+# SEED-VIG real-time regression only, everything else as the originals (Shallow-8-reg: p4, CBraMod-8-reg / LaBraM-8-reg:
+# p4_2, LaBraM-8-reg-recipe: p8_gpu). Ordered cheapest first; the recipe runs are last ("if time allows").
+p9_seeds:
+  modes: [realtime]
+  experiments:
+    - {name: Shallow-8-reg-s2,  model: shallow, task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: Shallow-8-reg-s3,  model: shallow, task: reg, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: LaBraM-8-reg-s2,   model: labram,  task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: LaBraM-8-reg-s3,   model: labram,  task: reg, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: CBraMod-8-reg-s2,  model: cbramod, task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: CBraMod-8-reg-s3,  model: cbramod, task: reg, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: LaBraM-8-reg-recipe-s2, model: labram, task: reg, channels: greedy8, extra: {stride: 1, max_epochs: 10, recipe: labram, seed_offset: 1}}
+    - {name: LaBraM-8-reg-recipe-s3, model: labram, task: reg, channels: greedy8, extra: {stride: 1, max_epochs: 10, recipe: labram, seed_offset: 2}}
+
+# P9-M (2026-12-03): three networks designed for fatigue / vigilance (vig/fatigue_nets.py), the same protocol as the
+# other deep models: VIGNet (Ko et al. 2020; input = the 8 x 4 DE of Ridge-8), InterpretableCNN (Cui et al. 2023) and
+# EEG-Deformer (Ding et al. 2024) on the 8 x 1024 raw input (EA, as EEGNet). Real-time regression with 3 seeds (as P9-L),
+# real-time classification and offline regression with 1 seed. Cheapest / most important first.
+p9_fatigue:
+  modes: [realtime]
+  experiments:
+    - {name: VIGNet-8-reg,      model: vignet,   task: reg, channels: greedy8}
+    - {name: ICNN-8-reg,        model: icnn,     task: reg, channels: greedy8}
+    - {name: VIGNet-8-cls,      model: vignet,   task: cls, channels: greedy8}
+    - {name: ICNN-8-cls,        model: icnn,     task: cls, channels: greedy8}
+    - {name: VIGNet-8-reg,      model: vignet,   task: reg, channels: greedy8, mode: offline}
+    - {name: ICNN-8-reg,        model: icnn,     task: reg, channels: greedy8, mode: offline}
+    - {name: VIGNet-8-reg-s2,   model: vignet,   task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: ICNN-8-reg-s2,     model: icnn,     task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: VIGNet-8-reg-s3,   model: vignet,   task: reg, channels: greedy8, extra: {seed_offset: 2}}
+    - {name: ICNN-8-reg-s3,     model: icnn,     task: reg, channels: greedy8, extra: {seed_offset: 2}}
+
+# P9-N (2026-12-04): EEG-Deformer stopped (not in the paper; kept for a possible reviewer request).
+# Its two finished real-time regression seeds stay in runs/; the report does not read this block.
+p9_deformer:
+  modes: [realtime]
+  experiments:
+    - {name: Deformer-8-reg,    model: deformer, task: reg, channels: greedy8}
+    - {name: Deformer-8-cls,    model: deformer, task: cls, channels: greedy8}
+    - {name: Deformer-8-reg,    model: deformer, task: reg, channels: greedy8, mode: offline}
+    - {name: Deformer-8-reg-s2, model: deformer, task: reg, channels: greedy8, extra: {seed_offset: 1}}
+    - {name: Deformer-8-reg-s3, model: deformer, task: reg, channels: greedy8, extra: {seed_offset: 2}}

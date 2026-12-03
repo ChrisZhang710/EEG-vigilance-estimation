@@ -272,9 +272,156 @@ def cao_circular(out_dir):
     return T, js
 
 
+# ----------------------------------------------------------------------------- G. level rho with variance matching
+def level_check(out_dir):
+    """P9-G (2026-12-02): why does variance matching raise the between-subject level rho (Table 2, 0.10 -> 0.36)?
+    Level rho = Spearman over the 21 subjects of the mean output vs the mean PERCLOS on the scored windows (as P8).
+      (1) the VM run is the Ridge-8 run plus one affine map per fold (inverted exactly);
+      (2) per-fold VM coefficients vs the left-out subject's mean PERCLOS (leave-one-out mean effect: the training
+          subjects' mean label and mean prediction are lower when a drowsy subject is left out);
+      (3) the same VM coefficients for every fold (median over folds): any monotone map keeps the ranking;
+      (4) for the runs without VM, the same check on the intercept: subject mean output minus the fold's shift of the
+          training mean PERCLOS."""
+    from .data import load_meta
+    out_dir = Path(out_dir)
+    m = load_meta()
+    y, subj = m['perclos'].astype(float), m['subject']
+    mask = m['t'] >= CALIB_WINDOWS
+    subs = np.unique(subj)
+    my = np.array([y[mask & (subj == s)].mean() for s in subs])
+    ytr = np.array([y[subj != s].mean() for s in subs])
+    mean = lambda o: np.array([o[mask & (subj == s)].mean() for s in subs])
+
+    def rho(a):
+        r, p = stats.spearmanr(a, my)
+        return float(r), float(p)
+    o0 = np.load(out_dir / 'realtime__Ridge-8' / 'predictions.npz')['out']
+    o1 = np.load(out_dir / 'realtime__Ridge-8-VM' / 'predictions.npz')['out']
+    i1 = json.loads((out_dir / 'realtime__Ridge-8-VM' / 'exp.json').read_text())['folds']
+    P = np.array([[i1[str(s)]['varmatch'][k] for k in ('true_mean', 'pred_mean', 'scale')] for s in subs])
+    inv = o1.copy()
+    for s, (tm, pm, k) in zip(subs, P):
+        te = subj == s
+        inv[te] = pm + (o1[te] - tm) / k
+    m0, m1 = mean(o0), mean(o1)
+    tm, pm, k = np.median(P, 0)
+    rows = [dict(check='Ridge-8 (no VM)', rho=rho(m0)[0], p=rho(m0)[1]),
+            dict(check='Ridge-8 + VM, per-fold coefficients (Table 2)', rho=rho(m1)[0], p=rho(m1)[1]),
+            dict(check='Ridge-8 + VM, one set of coefficients for all folds', rho=rho(tm + k * (m0 - pm))[0],
+                 p=rho(tm + k * (m0 - pm))[1]),
+            dict(check='VM: only the training-output mean varies by fold', rho=rho(tm + k * (m0 - P[:, 1]))[0],
+                 p=rho(tm + k * (m0 - P[:, 1]))[1]),
+            dict(check='VM: only the training-label mean varies by fold', rho=rho(P[:, 0] + k * (m0 - pm))[0],
+                 p=rho(P[:, 0] + k * (m0 - pm))[1]),
+            dict(check='VM: only the scale varies by fold', rho=rho(tm + P[:, 2] * (m0 - pm))[0],
+                 p=rho(tm + P[:, 2] * (m0 - pm))[1])]
+    for mode, run in (('realtime', 'Ridge-8'), ('realtime', 'Ridge-EOG'), ('offline', 'Ridge-8-LDScalib')):
+        f = out_dir / f'{mode}__{run}' / 'predictions.npz'
+        if f.exists():
+            mo = mean(np.load(f)['out'])
+            r0, r1 = rho(mo), rho(mo - (ytr - ytr.mean()))
+            rows.append(dict(check=f'{run} ({mode}), training-mean shift removed', rho=r1[0], p=r1[1], rho_raw=r0[0]))
+    D = pd.DataFrame(rows)
+    js = dict(same_predictions_max_abs_diff=float(np.nanmax(np.abs(inv - o0))),
+              rho_trainlabelmean_vs_leftout=float(stats.spearmanr(P[:, 0], my)[0]),
+              rho_trainpredmean_vs_leftout=float(stats.spearmanr(P[:, 1], my)[0]),
+              rho_scale_vs_leftout=float(stats.spearmanr(P[:, 2], my)[0]),
+              true_mean_range=[float(P[:, 0].min()), float(P[:, 0].max())],
+              pred_mean_range=[float(P[:, 1].min()), float(P[:, 1].max())],
+              scale_range=[float(P[:, 2].min()), float(P[:, 2].max())],
+              sd_subject_mean_raw=float(m0.std()), sd_subject_mean_vm=float(m1.std()))
+    D.to_csv(out_dir / 'p9_level.csv', index=False)
+    (out_dir / 'p9_level.json').write_text(json.dumps(js, indent=1))
+    return D, js
+
+
+# ----------------------------------------------------------------------------- H. 1-50 Hz end-to-end input
+BW_NETS = {'EEGNet-8': 'EEGNet-8-reg', 'EEG-Conformer-8': 'Conformer-8-reg'}
+BW_SEEDS = ('', '-s2', '-s3')         # seed suffixes of the 1-40 Hz runs (P8 seed check) and of the 1-50 Hz runs
+
+
+def bw50(out_dir):
+    """P9-H (2026-12-02): EEGNet-8 / EEG-Conformer-8 real-time regression with a 1-50 Hz band-pass (configs p9_bw50).
+    Per subject r / CCC / RMSE on the scored windows, averaged over the seeds that exist for BOTH bands (seed-matched).
+    (a) each network vs Ridge-8: per-subject difference (Ridge - net; RMSE: net - Ridge, so positive = Ridge better),
+        95% subject-bootstrap CI, paired Wilcoxon, Holm over the two networks within each band and metric;
+    (b) 1-50 Hz vs 1-40 Hz of the same network: difference (50 - 40; RMSE: 40 - 50, positive = 50 Hz better), CI,
+        Wilcoxon, Holm over the two networks within each metric."""
+    from .data import load_meta
+    from .metrics import bootstrap_ci, paired_wilcoxon, reg_scores
+    out_dir = Path(out_dir)
+    m = load_meta()
+    y, subj = m['perclos'].astype(float), m['subject']
+    mask = m['t'] >= CALIB_WINDOWS
+    subs = np.unique(subj)
+
+    def per_subject(run):
+        f = out_dir / f'realtime__{run}' / 'predictions.npz'
+        if not f.exists():
+            return None
+        o = np.load(f)['out']
+        return pd.DataFrame([dict(subject=int(s), **{k: v for k, v in reg_scores(o[mask & (subj == s)],
+                                                                                  y[mask & (subj == s)]).items()
+                                                      if k in ('r', 'ccc', 'rmse')}) for s in subs]).set_index('subject')
+    ridge = per_subject('Ridge-8')
+    S, rows, seeds_used = {}, [], {}
+    for lab, base in BW_NETS.items():
+        pairs = [(per_subject(base + sd), per_subject(base + '-bw50' + sd)) for sd in BW_SEEDS]
+        pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+        seeds_used[lab] = len(pairs)
+        if not pairs:
+            continue
+        S[(lab, 40)] = sum(a for a, _ in pairs) / len(pairs)
+        S[(lab, 50)] = sum(b for _, b in pairs) / len(pairs)
+    if not S:
+        return None
+    for mt in ('r', 'ccc', 'rmse'):
+        sign = -1 if mt == 'rmse' else 1
+        for band in (40, 50):                                       # (a) vs Ridge-8
+            fam = []
+            for lab in BW_NETS:
+                if (lab, band) not in S:
+                    continue
+                d = sign * (ridge[mt] - S[(lab, band)][mt])
+                lo, hi = bootstrap_ci(d.values)
+                fam.append(dict(comparison='Ridge-8 - network', band=band, network=lab, metric=mt,
+                                value=float(S[(lab, band)][mt].mean()), ref=float(ridge[mt].mean()),
+                                diff=float(d.mean()), ci_lo=lo, ci_hi=hi, seeds=seeds_used[lab],
+                                p=paired_wilcoxon(ridge[mt].values, S[(lab, band)][mt].values)))
+            for x, q in zip(fam, holm([f['p'] for f in fam])):
+                x['p_holm'] = float(q)
+            rows += fam
+        fam = []                                                     # (b) 50 vs 40 Hz
+        for lab in BW_NETS:
+            if (lab, 50) not in S:
+                continue
+            d = sign * (S[(lab, 50)][mt] - S[(lab, 40)][mt])
+            lo, hi = bootstrap_ci(d.values)
+            fam.append(dict(comparison='1-50 Hz - 1-40 Hz', band=50, network=lab, metric=mt,
+                            value=float(S[(lab, 50)][mt].mean()), ref=float(S[(lab, 40)][mt].mean()),
+                            diff=float(d.mean()), ci_lo=lo, ci_hi=hi, seeds=seeds_used[lab],
+                            p=paired_wilcoxon(S[(lab, 50)][mt].values, S[(lab, 40)][mt].values)))
+        for x, q in zip(fam, holm([f['p'] for f in fam])):
+            x['p_holm'] = float(q)
+        rows += fam
+    D = pd.DataFrame(rows)
+    D.to_csv(out_dir / 'p9_bw50.csv', index=False)
+    pd.DataFrame([dict(network=k[0], band=k[1], **S[k].mean().to_dict()) for k in S] +
+                 [dict(network='Ridge-8', band=0, **ridge.mean().to_dict())]).to_csv(out_dir / 'p9_bw50_means.csv',
+                                                                                    index=False)
+    return D
+
+
 def p9_all(out_dir):
     out_dir = Path(out_dir)
     md = ['# P9: analyses for the second mock review (2026-12-01)\n']
+    B = bw50(out_dir)
+    if B is not None:
+        md += ['## H. End-to-end networks with a 1-50 Hz band-pass (real time, regression)\n',
+               B.to_markdown(index=False, floatfmt='.3g'), '']
+    D, js = level_check(out_dir)
+    md += ['## G. Level rho with variance matching (Table 2)\n', D.to_markdown(index=False, floatfmt='.3g'), '',
+           '```\n' + json.dumps(js, indent=1) + '\n```', '']
     A, T, js = alarm_latency(out_dir)
     md += ['## A. Alarm detection by latency (SEED-VIG, real time, Ridge-8 relative, nested operating point)\n',
            A.to_markdown(index=False, floatfmt='.3f'), '', T.to_markdown(index=False, floatfmt='.3g'), '',

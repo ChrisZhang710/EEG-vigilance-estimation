@@ -68,6 +68,10 @@ def experiments():
             for arch, lab in (('eegnet', 'EEGNet'), ('conformer', 'Conformer')):
                 for task in ('reg', 'cls'):
                     E.append(CaoExp(f'{mode}__{lab}-{mt}-{task}', arch, task, mt, mode, 'deep'))
+    for arch, lab in (('vignet', 'VIGNet'), ('icnn', 'ICNN'), ('deformer', 'Deformer')):   # P9-M fatigue networks
+        # P9-N: EEG-Deformer stopped (own block, not in the paper)
+        E.append(CaoExp(f'realtime__{lab}-ours8-reg', arch, 'reg', 'ours8', 'realtime',
+                        'p9_deformer' if arch == 'deformer' else 'p9_fatigue'))
     for norm, lab in (('zscore', 'noEA'), ('ea_inc', 'incEA')):     # P7-1: EA ablation, Cao ours8, real time
         for task in ('reg', 'cls'):
             E.append(CaoExp(f'realtime__EEGNet-ours8-{task}-{lab}', 'eegnet', task, 'ours8', 'realtime', 'p7_ea',
@@ -193,11 +197,15 @@ def run(e, out_dir, nested=None, log=print):
         X = de_features(e.mode, meta)[:, [ALL.index(c) for c in MONTAGES[e.montage]]]
     if e.model == 'probe':
         X = emb_features(e.mode, meta, MONTAGES[e.montage])
-    if e.model in ('eegnet', 'conformer'):
+    if e.model in ('eegnet', 'conformer', 'vignet', 'icnn', 'deformer'):
         import torch
         from .models import device
         dev = device()
-        gpu = raw_to_gpu(e.mode, meta, MONTAGES[e.montage], dev, e.extra.get('raw_norm', 'ea'))
+        if e.model == 'vignet':                  # P9-M: VIGNet takes the DE features (as Ridge)
+            gpu = torch.from_numpy(np.ascontiguousarray(
+                de_features(e.mode, meta)[:, [ALL.index(c) for c in MONTAGES[e.montage]]], dtype=np.float32)).to(dev)
+        else:
+            gpu = raw_to_gpu(e.mode, meta, MONTAGES[e.montage], dev, e.extra.get('raw_norm', 'ea'))
         if e.task == 'cls':
             tgt = torch.from_numpy(np.where(valid, target, 0).astype(np.int64)).to(dev)
     for kf, (test_s, tr, te) in enumerate(splits):
@@ -316,6 +324,8 @@ def run_all_exps(out_dir, only=None, block=None, log=print):
     nested = None
     for e in experiments():
         if block and e.block != block:
+            continue
+        if not block and e.block == 'p9_deformer':   # P9-N: opt-in only (EEG-Deformer stopped, not in the paper)
             continue
         if only and not any(s in e.name for s in only):
             continue

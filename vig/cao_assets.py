@@ -111,7 +111,9 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
             for name, reg, cls in (('Ridge / LR', f'Ridge-{mt}', f'LR-{mt}'), ('Ridge + VM', f'Ridge-{mt}-VM', None),
                                    ('EEGNet', f'EEGNet-{mt}-reg', f'EEGNet-{mt}-cls'),
                                    ('EEG-Conformer', f'Conformer-{mt}-reg', f'Conformer-{mt}-cls'),
-                                   ('CBraMod probe', f'Probe-{mt}-reg', f'Probe-{mt}-cls')):
+                                   ('CBraMod probe', f'Probe-{mt}-reg', f'Probe-{mt}-cls'),
+                                   # P9-M fatigue networks (regression only)
+                                   ('VIGNet', f'VIGNet-{mt}-reg', None), ('InterpretableCNN', f'ICNN-{mt}-reg', None)):
                 cells = []
                 for run, m, ref in ((reg, 'r', f'Ridge-{mt}'), (reg, 'ccc', f'Ridge-{mt}'), (reg, 'rmse', f'Ridge-{mt}'),
                                     (reg, 'sdratio', None), (cls, 'macroF1', f'LR-{mt}'), (cls, 'balAcc', f'LR-{mt}')):
@@ -195,8 +197,8 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
         alarm_row,
     ]
     # replicated? (judgement from the tests reported in the paper, Section "What replicates")
-    verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', 'yes (non-inferior)',
-               'yes (non-inferior)', alarm_verdict]
+    verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', 'yes (no deep advantage)',
+               'yes (no deep advantage)', alarm_verdict]   # P9-I: no non-inferiority claim in the main text
     _tab('tab_replication.tex', r'Finding & SEED-VIG (21 people, PERCLOS) & Cao 2019 (27 people, log RT) & Replicated?',
          [f'{a} & {b} & {c} & {v}' for (a, b, c), v in zip(claims, verdict)], 'p{5.6cm}ccl')
 

@@ -99,9 +99,9 @@ def to_grid(E):
     return G
 
 
-def raw_windows(data, causal):
+def raw_windows(data, causal, band=(1, 40)):
     from scipy.signal import butter, resample_poly, sosfilt, sosfiltfilt
-    sos = butter(4, [1, 40], btype='band', fs=FS_RAW, output='sos')
+    sos = butter(4, list(band), btype='band', fs=FS_RAW, output='sos')
     need = N_WIN * WIN_SEC * FS_RAW
     x = (sosfilt if causal else sosfiltfilt)(sos, data[:need], axis=0)
     x = resample_poly(x, FS_EEGNET, FS_RAW, axis=0)
@@ -117,6 +117,25 @@ def raw200_windows(data, causal):
     need = N_WIN * WIN_SEC * FS_RAW
     x = (sosfilt if causal else sosfiltfilt)(sos, data[:need], axis=0) / 100.0
     return x.reshape(N_WIN, WIN_SEC * FS_RAW, -1).transpose(0, 2, 1).astype(np.float32)
+
+
+def prepare_raw128_bw50(root=None):
+    """P9-H: the 128-Hz end-to-end input with a 1-50 Hz band-pass instead of 1-40 Hz (everything else as raw_windows),
+    causal filter only (the sensitivity runs are real time). -> data/raw_cache/raw128bw50_causal.npy"""
+    raw_dir, lab_dir, _ = find_dataset(root)
+    path = DATA / 'raw_cache' / 'raw128bw50_causal.npy'
+    if path.exists():
+        print(f'prepare_raw128_bw50: {path.name} exists')
+        return
+    smap = pd.read_csv(DATA / 'session_map.csv')
+    out = []
+    for n in smap.sort_values('npy_session').session_name.tolist():
+        data, fs = read_raw(raw_dir / n)
+        assert fs == FS_RAW
+        out.append(raw_windows(data, causal=True, band=(1, 50)))
+    np.save(path.with_suffix('.tmp.npy'), np.concatenate(out))
+    path.with_suffix('.tmp.npy').replace(path)
+    print(f'prepare_raw128_bw50: {path.name}')
 
 
 def prepare_raw200(root=None):

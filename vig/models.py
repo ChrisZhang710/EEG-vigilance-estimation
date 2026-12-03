@@ -158,14 +158,18 @@ def _eegnet_out(model, X, idx, task, bs=2048, ctx=None):
 # braindecode implementations; same input, alignment, epoch search (1-20) and loss as EEGNet. Optimiser settings
 # follow the original papers: ShallowConvNet AdamW lr 6.25e-4 (braindecode default for this model),
 # EEG-Conformer Adam lr 2e-4, betas (0.5, 0.999) (Song et al. 2023).
-DEEP_MODELS = ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram')
+DEEP_MODELS = ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer')
 # P4-2 CBraMod fine-tuning (Wang et al. 2025): AdamW, backbone lr 1e-4, head lr 1e-3, weight decay 0.05, gradient
 # clipping 1.0, as in the authors' fine-tuning scripts. Epochs 1-5 by the same inner CV (compute budget; the
 # pre-trained backbone converges within a few epochs).
 DEEP_EPOCHS = {'cbramod': 5, 'labram': 5}     # LaBraM: same fine-tuning settings as CBraMod
 LABRAM_RECIPE = dict(lr=5e-4, layer_decay=0.65, weight_decay=0.05, min_lr=1e-6)   # P8 (LaBraM authors' fine-tuning)
 DEEP_OPT = {'eegnet': dict(cls='Adam', lr=1e-3), 'shallow': dict(cls='AdamW', lr=6.25e-4, weight_decay=0.0),
-            'conformer': dict(cls='Adam', lr=2e-4, betas=(0.5, 0.999))}
+            'conformer': dict(cls='Adam', lr=2e-4, betas=(0.5, 0.999)),
+            # P9-M fatigue networks, optimiser as in each authors' code (VIGNet / InterpretableCNN: Adam 1e-3;
+            # EEG-Deformer: Adam 1e-3, weight decay 1e-5; its cosine schedule over 200 epochs is not used, epochs 1-20 by inner CV)
+            'vignet': dict(cls='Adam', lr=1e-3), 'icnn': dict(cls='Adam', lr=1e-3),
+            'deformer': dict(cls='Adam', lr=1e-3, weight_decay=1e-5)}
 
 
 def build_deep(arch, n_ch, n_t, n_out, drop=0.5, sfreq=128, ch_names=None):
@@ -180,6 +184,16 @@ def build_deep(arch, n_ch, n_t, n_out, drop=0.5, sfreq=128, ch_names=None):
     if arch == 'labram':
         from .labram import LaBraMNet
         return LaBraMNet(ch_names, n_out)
+    if arch == 'vignet':                         # P9-M: n_t = number of DE bands (input [N, C, bands])
+        from .fatigue_nets import VIGNet
+        return VIGNet(n_ch, n_t, n_out)
+    if arch == 'icnn':
+        from .fatigue_nets import InterpretableCNN
+        return InterpretableCNN(n_ch, n_t, n_out)
+    if arch == 'deformer':                       # temporal kernel Odd[0.1 fs] (EEG-Deformer README)
+        from .fatigue_nets import Deformer
+        k = int(round(0.1 * sfreq)); k += (k % 2 == 0)
+        return Deformer(num_chan=n_ch, num_time=n_t, temporal_kernel=k, num_classes=n_out)
     if arch == 'conformer':
         from braindecode.models import EEGConformer
         return EEGConformer(n_chans=n_ch, n_outputs=n_out, n_times=n_t, sfreq=sfreq)
