@@ -362,6 +362,65 @@ def cao_vm(out_dir):
     return D
 
 
+CAO_VM_RUNS = {'ours8': ['Ridge-ours8', 'EEGNet-ours8-reg', 'Conformer-ours8-reg', 'Probe-ours8-reg',
+                         'VIGNet-ours8-reg', 'ICNN-ours8-reg'],
+               'all30': ['Ridge-all30', 'EEGNet-all30-reg', 'Conformer-all30-reg', 'Probe-all30-reg']}
+
+
+def cao_symmetric_vm(out_dir):
+    """O5 (2026-12-14): the post-hoc symmetric variance matching of `symmetric_vm` on the driving dataset (Cao 2019,
+    real time, log RT; subjects = participants, scored windows = the runs' own mask). Writes p8_cao_symvm_*.csv."""
+    from .cao_data import load_meta as cao_meta
+    meta = cao_meta()
+    y, subj = meta['perclos'].astype(float), meta['subject']
+    cdir = Path(out_dir) / 'cao'
+    rows = []
+    for mt, names in CAO_VM_RUNS.items():
+        for n in names:
+            f = cdir / f'realtime__{n}' / 'predictions.npz'
+            if not f.exists():
+                continue
+            z = np.load(f)
+            o, mask = z['out'].astype(float).ravel(), z['mask']
+            subs = np.unique(subj[mask])
+            sd_o = {q: o[mask & (subj == q)].std() for q in subs}
+            sd_y = {q: y[mask & (subj == q)].std() for q in subs}
+            for kind in ('none', 'pooled', 'within'):
+                for s in subs:
+                    m = mask & (subj == s)
+                    if kind == 'none':
+                        zz = o[m]
+                    else:
+                        oth = mask & (subj != s)
+                        k = (y[oth].std() / o[oth].std() if kind == 'pooled' else
+                             np.mean([sd_y[q] for q in subs if q != s]) / np.mean([sd_o[q] for q in subs if q != s]))
+                        zz = y[oth].mean() + k * (o[m] - o[oth].mean())
+                    rows.append(dict(montage=mt, run=n, vm=kind, subject=int(s), r=pearson(zz, y[m]), ccc=ccc(zz, y[m]),
+                                     rmse=float(np.sqrt(np.mean((zz - y[m]) ** 2))), sdratio=float(zz.std() / y[m].std())))
+    D = pd.DataFrame(rows)
+    D.to_csv(Path(out_dir) / 'p8_cao_symvm_subjects.csv', index=False)
+    S = D.groupby(['montage', 'run', 'vm'], sort=False)[['r', 'ccc', 'rmse', 'sdratio']].mean().reset_index()
+    S.to_csv(Path(out_dir) / 'p8_cao_symvm_summary.csv', index=False)
+    tests = []
+    for mt in CAO_VM_RUNS:
+        for kind in ('pooled', 'within'):
+            ref = D[(D.run == f'Ridge-{mt}') & (D.vm == kind)].set_index('subject')
+            for mtr in ('ccc', 'rmse'):
+                fam = []
+                for n in D[D.montage == mt].run.unique():
+                    if n == f'Ridge-{mt}':
+                        continue
+                    g = D[(D.run == n) & (D.vm == kind)].set_index('subject')
+                    fam.append(dict(montage=mt, vm=kind, metric=mtr, run=n, ridge=ref[mtr].mean(), model=g[mtr].mean(),
+                                    p=_wil((g[mtr] - ref[mtr]).loc[ref.index])))
+                for x, q in zip(fam, holm([f['p'] for f in fam])):
+                    x['p_holm'] = float(q)
+                tests += fam
+    T = pd.DataFrame(tests)
+    T.to_csv(Path(out_dir) / 'p8_cao_symvm_tests.csv', index=False)
+    return S, T
+
+
 # ----------------------------------------------------------------------------- alarms
 ALARM_SYSTEMS = [('Ridge-8, relative', 'Ridge-8', 'rel'), ('Index-8, relative', 'Index-8', 'rel'),
                  ('EOG model, relative', 'Ridge-EOG', 'rel'), ('EEG + EOG, relative', 'Ridge-8-EOG', 'rel'),

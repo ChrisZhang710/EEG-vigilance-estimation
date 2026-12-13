@@ -231,8 +231,14 @@ def write_tables(S, T, L, legacy, info):
         last = r.family
         p = f'${fmt_p(r.p_holm)}$'
         p = f'{{\\boldmath{p}}}' if r.p_holm < 0.05 else p
+        ab = f'{r.A_better}/{r.B_better}'
+        if r.metric == 'r' and r.B == r.A + '-VM':
+            # O3 (D6): variance matching is affine per session (positive slope), so every subject's r is unchanged;
+            # the per-subject differences are rounding noise (< 1e-15) and the test is meaningless (kept in the Holm
+            # family, which only makes the other p-values of the family slightly conservative)
+            ab, p = '---', '---'
         body.append(f'{fam} & {MLABEL[r.metric]} & {r.A} & {r.B} & {r.mean_A:.3f} & {r.mean_B:.3f} & '
-                    f'{r.A_better}/{r.B_better} & {p} \\\\')
+                    f'{ab} & {p} \\\\')
     body += ['\\bottomrule', '\\end{tabular}']
     (GEN / 'tab_tests.tex').write_text('\n'.join(body) + '\n', encoding='utf-8')
 
@@ -611,6 +617,12 @@ def alarm_assets(out_dir, plt, runs, info, meta):
     for _, r in T.iterrows():
         lines.append(f'\\expandafter\\def\\csname palm@{r.events}@{ALM_KEY[r.B]}@{r.metric}\\endcsname'
                      f'{{{fmt_p(r.p_holm)}}}')
+    fam = out_dir / 'p8_alarm_tests.csv'        # O2: Holm p in the Table 6 family (P8 alarm comparisons vs Ridge-8)
+    if fam.exists():
+        for _, r in pd.read_csv(fam).iterrows():
+            if r.system in ALM_KEY:
+                lines.append(f'\\expandafter\\def\\csname palm@abs@{ALM_KEY[r.system]}@{r.metric}@fam\\endcsname'
+                             f'{{{f"{r.p_holm:.2g}" if 1e-3 <= r.p_holm < 0.01 else fmt_p(r.p_holm)}}}')
     lines += ['\\makeatother',
               r'\newcommand{\alm}[3]{\ifcsname alm@#1@#2@#3\endcsname\csname alm@#1@#2@#3\endcsname\else\textbf{??}\fi}',
               r'\newcommand{\palm}[3]{\ifcsname palm@#1@#2@#3\endcsname\csname palm@#1@#2@#3\endcsname\else\textbf{??}\fi}',
@@ -1331,9 +1343,20 @@ def fig_leakage(plt, L):
             ax.barh(y - 0.2 + 0.4 * k, v, height=0.38, color=c, label=lab if name == 'LR-8' else None)
             ax.text(v + 0.01, y - 0.2 + 0.4 * k, f'{100 * v:.1f}%', va='center', fontsize=7.5)
         y += 1
-    ax.axvline(0.437, color=COL['muted'], ls='--', lw=0.8)
+    # O4 (D10): the bars are means over subjects (all windows scored), so the majority-class line is too: each held-out
+    # subject's accuracy when always predicting the most frequent class of the other subjects, averaged over subjects
+    # (44.6%; the pooled share of that class over all windows, 43.7%, was drawn before)
+    from .data import load_meta
+    meta = load_meta()
+    y, subj = meta['label'], meta['subject']
+    maj = []
+    for q in np.unique(subj):
+        c, n = np.unique(y[subj != q], return_counts=True)
+        maj.append(np.mean(y[subj == q] == c[n.argmax()]))
+    maj = float(np.mean(maj))
+    ax.axvline(maj, color=COL['muted'], ls='--', lw=0.8)
     # P9: label on top of the reference line, outside the frame (it covered the LaBraM bar)
-    ax.text(0.437, 1.01, 'majority 43.7%', transform=ax.get_xaxis_transform(), fontsize=7, color=COL['muted'],
+    ax.text(maj, 1.01, f'majority {100 * maj:.1f}%', transform=ax.get_xaxis_transform(), fontsize=7, color=COL['muted'],
             ha='center', va='bottom', clip_on=False)
     ax.set_yticks(range(len(pairs)), [p[0] for p in pairs]); ax.set_xlim(0, 1)
     ax.set_xlabel('accuracy'); ax.grid(axis='y', visible=False); ax.invert_yaxis()

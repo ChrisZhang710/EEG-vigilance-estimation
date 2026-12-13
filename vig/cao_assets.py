@@ -166,7 +166,10 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
         alarm_row = (r'Alarm: detection vs.\ circular-shift surrogate',
                      f'{_f(100 * J8["real_det"], 0)} vs {_f(100 * J8["circular_mean"], 0)}\\%',
                      f'{_f(100 * J9["real_det"], 0)} vs {_f(100 * J9["circular_mean"], 0)}\\%')
-        alarm_verdict = 'yes' if J9['p_holm'] < 0.05 else 'no'
+        # O1 (2026-12-14): 'weakly' = same direction and significant per participant before Holm, not after
+        # (Cao: 12 better / 4 worse, p = 0.007, Holm over the P6-2 alarm systems p = 0.079)
+        alarm_verdict = ('yes' if J9['p_holm'] < 0.05 else
+                         'weakly' if J9['p_subjects'] < 0.05 and J9['real_det'] > J9['circular_mean'] else 'no')
     else:
         alarm_row = (r'Alarm: detection vs.\ random alarms (same count)', f'{_f(100 * s_det, 0)} vs {_f(100 * s_rand, 0)}\\%',
                      f'{_f(100 * c_det, 0)} vs {_f(100 * c_rand, 0)}\\%')

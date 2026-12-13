@@ -126,6 +126,13 @@ def _cao(out_dir):
     _m('caocirc@pholm', J['p_holm'], 'P')
     _m('caocirc@pone', J['p_subjects_one_sided'], 'P')
     _m('caocirc@ppool', J['p_pooled'], 'P')
+    c = out_dir / 'p9_cao_circular.csv'      # O2: participants with events, alarm detection > / < circular surrogate
+    if c.exists():
+        r = pd.read_csv(c).set_index('system').loc['Ridge-ours8']
+        _m('caocirc@nbetter', int(r.better), '{:d}')
+        _m('caocirc@nworse', int(r.worse), '{:d}')
+        _m('caocirc@ndiff', int(r.better + r.worse), '{:d}')
+        _m('caocirc@nevents', int(r.n), '{:d}')
 
 
 # ----------------------------------------------------------------------------- C
