@@ -1278,7 +1278,7 @@ def fig_cao(plt, out_dir):
         a2.tick_params(labelsize=7)
         ax.axvspan(0, 38 * 8 / 60, color=COL['grid'], alpha=0.6, lw=0)
         ax.set_xlabel('time (min)')
-        ax.set_title('(b) Participant with the median $\\rho$')   # P9: no internal session code
+        ax.set_title('(c) Participant with the median $\\rho$')   # P9: no internal session code
     ax = axs[2]
     jf = Path(out_dir) / 'external_cao2019.json'
     if jf.exists():
@@ -1300,7 +1300,7 @@ def fig_cao(plt, out_dir):
     ax.set_xlabel('false alarms per hour'); ax.set_ylabel('episodes detected')
     ax.set_xlim(0, 6.5); ax.set_ylim(0, 0.8)
     ax.legend(frameon=False, fontsize=6.5, loc='upper left', handlelength=1.6)
-    ax.set_title('(c) Alarm threshold')
+    ax.set_title('(b) Alarm threshold')
     for a in axs:
         a.tick_params(labelsize=7)
     fig.tight_layout(); fig.savefig(FIG / 'cao.pdf'); plt.close(fig)

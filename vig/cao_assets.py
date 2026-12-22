@@ -163,7 +163,7 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
     sj, cj = out_dir / 'p8_alarm_surrogates.json', out_dir / 'p9_cao_circular.json'
     if sj.exists() and cj.exists():
         J8, J9 = json.loads(sj.read_text()), json.loads(cj.read_text())
-        alarm_row = (r'Alarm: detection vs.\ circular-shift surrogate',
+        alarm_row = (r'Alarm: detection vs.\ circular-shift surrogate$^\dagger$',
                      f'{_f(100 * J8["real_det"], 0)} vs {_f(100 * J8["circular_mean"], 0)}\\%',
                      f'{_f(100 * J9["real_det"], 0)} vs {_f(100 * J9["circular_mean"], 0)}\\%')
         # O1 (2026-12-14): 'weakly' = same direction and significant per participant before Holm, not after
@@ -202,6 +202,44 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
     # replicated? (judgement from the tests reported in the paper, Section "What replicates")
     verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', 'yes (no deep advantage)',
                'yes (no deep advantage)', alarm_verdict]   # P9-I: no non-inferiority claim in the main text
+    # mock review 3 (2026-12-14), major 1: the same post hoc output correction for every model, CCC, both datasets
+    # (SEED-VIG: p8_symvm_*.csv; Cao 2019: p8_cao_symvm_*.csv, our 8 electrodes; pooled SD of the other subjects)
+    s8, s9, t9 = out_dir / 'p8_symvm_summary.csv', out_dir / 'p8_cao_symvm_summary.csv', out_dir / 'p8_cao_symvm_tests.csv'
+    if s8.exists() and s9.exists() and t9.exists():
+        S8 = pd.read_csv(s8)
+        S8 = S8[S8.vm == 'pooled'].set_index('run').ccc
+        S9 = pd.read_csv(s9)
+        S9 = S9[(S9.montage == 'ours8') & (S9.vm == 'pooled')].set_index('run').ccc
+        T9 = pd.read_csv(t9)
+        T9 = T9[(T9.montage == 'ours8') & (T9.vm == 'pooled') & (T9.metric == 'ccc')]
+        d8 = S8.drop([k for k in ('Ridge-8', 'Index-8') if k in S8.index])
+        d9 = S9.drop([k for k in ('Ridge-ours8',) if k in S9.index])
+        # mock review 2026-12-22, major 5: the fixed spectral index (Cao: learning curve at n = 26, all training subjects)
+        lcs = out_dir / 'lc' / 'lc_tests.csv'
+        if lcs.exists():
+            LC = pd.read_csv(lcs)
+            LC = LC[(LC.dataset == 'cao') & (LC.n == 26) & (LC.metric == 'r') & (LC.model == 'Index-8')]
+            claims.insert(len(claims) - 1, (r'Linear vs.\ fixed spectral index (real-time $r$)$^\dagger$',
+                          f'{_f(seed("realtime", "Ridge-8", "r"))} vs {_f(seed("realtime", "Index-8", "r"))}',
+                          f'{_f(g("realtime", "Ridge-ours8", "r"))} vs {_f(float(LC.value.iloc[0]))}'))
+            verdict.insert(len(verdict) - 1, 'yes (index close)' if float(LC.p.iloc[0]) > 0.05 else 'no')
+        claims.insert(len(claims) - 1, (r'Linear vs.\ best deep model, same output correction (CCC)$^\dagger$',
+                       f'{_f(S8["Ridge-8"])} vs {_f(d8.max())}', f'{_f(S9["Ridge-ours8"])} vs {_f(d9.max())}'))
+        nm = {'Probe-ours8-reg': 'probe', 'VIGNet-ours8-reg': 'VIGNet', 'EEGNet-ours8-reg': 'EEGNet',
+              'Conformer-ours8-reg': 'EEG-Conformer', 'ICNN-ours8-reg': 'InterpretableCNN'}
+        hi = T9[(T9.p_holm < 0.05) & (T9.model > T9.ridge)].sort_values('model', ascending=False)
+        verdict.insert(len(verdict) - 1, f'no ({", ".join(nm.get(r_, r_) for r_ in hi.run)} higher)' if len(hi) else 'yes (no deep advantage)')
+    # mock review 4 (2026-12-14), minor 2: report the planned control (random alarm, same count) before the post hoc
+    # circular-shift surrogate; same verdict rule (Holm over the P6-2 alarm systems)
+    if sj.exists() and cj.exists():
+        rt_ = AT[(AT.metric == 'det_rate vs random') & (AT.A == 'Ridge-ours8')]
+        if len(rt_):
+            rp_, rh_ = float(rt_.p.iloc[0]), float(rt_.p_holm.iloc[0])
+            claims.insert(len(claims) - 1, (r'Alarm: detection vs.\ random alarm, same count',
+                                            f'{_f(100 * s_det, 0)} vs {_f(100 * s_rand, 0)}\\%',
+                                            f'{_f(100 * c_det, 0)} vs {_f(100 * c_rand, 0)}\\%'))
+            verdict.insert(len(verdict) - 1, 'yes' if rh_ < 0.05 else
+                           'weakly' if rp_ < 0.05 and c_det > c_rand else 'no')
     _tab('tab_replication.tex', r'Finding & SEED-VIG (21 people, PERCLOS) & Cao 2019 (27 people, log RT) & Replicated?',
          [f'{a} & {b} & {c} & {v}' for (a, b, c), v in zip(claims, verdict)], 'p{5.6cm}ccl')
 

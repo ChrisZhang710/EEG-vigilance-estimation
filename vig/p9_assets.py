@@ -45,6 +45,19 @@ def _pct(v):
 
 
 # ----------------------------------------------------------------------------- A
+def _p_sig(p):
+    """P-1: two significant digits (0.35, 0.0014), more when the rounded value would read as being on the other side
+    of 0.05 (0.0505, not 0.050); below 1e-4 as fmt_p."""
+    from .paper import fmt_p
+    if p < 1e-4:
+        return fmt_p(p)
+    for d in ((3, 4) if 0.05 <= p < 0.06 else (2, 3, 4)):       # just above 0.05: four decimals (0.0505)
+        s = f'{p:.{max(2, d - 1 - int(np.floor(np.log10(p))))}f}'
+        if (float(s) < 0.05) == (p < 0.05) and float(s) != 0.05:
+            return s
+    return s
+
+
 def _latency(out_dir, gen):
     f, ft = out_dir / 'p9_alarm_latency.csv', out_dir / 'p9_alarm_latency_tests.csv'
     if not f.exists():
@@ -59,9 +72,12 @@ def _latency(out_dir, gen):
             _m(f'lat@{key}@{c}', 100 * A.loc[sys_, f'det_{c}'], '{:.0f}')
         _m(f'lat@{key}@fa', A.loc[sys_, 'fa_h'], '{:.2f}')
     for c in cols:
-        _m(f'lat@p@{c}', T.loc[c, 'p_holm'], 'P')
+        _m(f'lat@p@{c}', _p_sig(T.loc[c, 'p_holm']), '{}')       # as in the table (P-1)
         _m(f'lat@praw@{c}', T.loc[c, 'p'], 'P')
         _m(f'lat@ppool@{c}', T.loc[c, 'p_pooled'], 'P')
+        if 'p_holm_one_sided' in T:                 # P-1: the earlier one-sided tests (quoted in the caption)
+            _m(f'lat@pone@{c}', T.loc[c, 'p_holm_one_sided'], 'P')
+            _m(f'lat@praw1@{c}', T.loc[c, 'p_one_sided'], 'P')
         _m(f'lat@subj@ridge@{c}', 100 * T.loc[c, 'deployed'], '{:.0f}')
         _m(f'lat@subj@circ@{c}', 100 * T.loc[c, 'circular'], '{:.0f}')
         _m(f'lat@better@{c}', int(T.loc[c, 'better']), '{:d}')
@@ -82,7 +98,7 @@ def _latency(out_dir, gen):
 
     def pcell(c):
         p = T.loc[c, 'p_holm']
-        s = '$' + fmt_p(p) + '$'
+        s = '$' + _p_sig(p) + '$'
         return r'{\boldmath' + s + '}' if p < 0.05 else s
 
     # fits the supplement's 16.6-cm text width at \small (and the main text's column with \resizebox)

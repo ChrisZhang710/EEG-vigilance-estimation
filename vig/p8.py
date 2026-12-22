@@ -607,9 +607,12 @@ def alarm_analyses(out_dir):
     real_rate = det_sub[k_ev] / nev_sub[k_ev]
     sur = dict(real_det=real_pooled, circular_mean=float(np.mean(draws)), circular_q95=float(np.quantile(draws, 0.95)),
                p_circular=float((1 + np.sum(np.array(draws) >= real_pooled)) / (1 + len(draws))),
-               p_circular_subjects=_wil((real_rate - circ_rate).values, 'greater'),
+               # P-2 (2026-12-21): per-subject Wilcoxon two-sided, as in the driving dataset; one-sided kept
+               p_circular_subjects=_wil((real_rate - circ_rate).values),
+               p_circular_subjects_one_sided=_wil((real_rate - circ_rate).values, 'greater'),
                cross_session=float(cross / n_ev_tot),
-               p_cross_subjects=_wil((real_rate - cross_rate).values, 'greater'),
+               p_cross_subjects=_wil((real_rate - cross_rate).values),
+               p_cross_subjects_one_sided=_wil((real_rate - cross_rate).values, 'greater'),
                nested_same_setting=same, n_subjects=len(opn))
     # tests: per-subject detection rate and FA/h vs Ridge-8 relative
     tests = []

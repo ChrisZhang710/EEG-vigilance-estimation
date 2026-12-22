@@ -17,7 +17,7 @@ tested unchanged on an independent simulated-driving dataset (Cao et al., 2019).
 | `run_all.py` | single entry point (see below) |
 | `configs/experiments.yaml` | every experiment (model, channels, task, split, offline / real-time) |
 | `vig/` | data preparation, features, models, evaluation, statistics, alarms, external validation, figures and tables |
-| `scripts/` | download helpers and the real-time demo for the g.tec Unicorn Hybrid Black |
+| `scripts/` | download helpers, post hoc checks and the real-time demo for the g.tec Unicorn Hybrid Black |
 | `data/session_map.csv` | SEED-VIG file name to subject mapping (no EEG data) |
 | `licenses/` | licences of third-party code included here (CBraMod, LaBraM; both MIT) |
 | `THIRD_PARTY.md` | third-party code, weights, packages and data |
@@ -63,7 +63,21 @@ python run_all.py compute        # parameters, inference time, memory, latency b
 python run_all.py fmcurves       # CBraMod / LaBraM fine-tuning curves
 python run_all.py p7             # normalisation ablation, robustness, timing analyses
 python run_all.py p8features && python run_all.py p8    # fixed spectral index and alarm analyses
+python run_all.py p9             # alarm latency, unsmoothed correlations, network settings
+python run_all.py lcurve --parts fast    # number of training subjects; then --parts deep and --parts analyse
+python run_all.py caoraw         # sensitivity analysis on the raw release of Cao et al. (2019)
 python run_all.py paper --no-compile                    # numbers, tables and figures -> report/generated, report/figures
+```
+
+The checks marked as post hoc in the paper are separate scripts. They read the runs of `runs/2026-11-23/`, so use
+`--date 2026-11-23` in the commands above, and write to `runs/2026-12-22/`:
+
+```bash
+python scripts/level_ablation.py       # normalisation ablation with lambda chosen by CCC or RMSE
+python scripts/tracking_checks.py      # autocorrelation, time scale, lag and calibration length (after level_ablation.py)
+python scripts/line_noise_check.py     # effect of a 50-Hz notch filter on the features (needs the cache written by prepare)
+python scripts/index_vs_ridge.py       # fixed spectral index against the ridge model, both datasets
+python scripts/false_alarm_states.py   # PERCLOS at the time of each false alarm
 ```
 
 Useful options: `--only <substring>` runs a subset, `--device cpu-only` runs only the linear models,
@@ -91,4 +105,4 @@ from their providers under their own terms.
 
 ## Citation
 
-cite the paper above once published. Citation metadata for the code is in `CITATION.cff`.
+Please cite the paper above once published. Citation metadata for the code is in `CITATION.cff`.

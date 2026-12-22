@@ -135,10 +135,12 @@ def alarm_latency(out_dir):
         a = np.array([real[q][i] / n_ev[q] for q in k])
         b = np.array([circ[q][i] / n_ev[q] for q in k])
         tests.append(dict(column=c, deployed=float(a.mean()), circular=float(b.mean()), n=len(k),
-                          better=int(np.sum(a > b)), worse=int(np.sum(a < b)), p=_wil(a - b, 'greater'),
+                          better=int(np.sum(a > b)), worse=int(np.sum(a < b)),
+                          p=_wil(a - b),                                   # P-1 (2026-12-21): two-sided, as in Cao
+                          p_one_sided=_wil(a - b, 'greater'),
                           p_pooled=float((1 + np.sum(circ_pooled[:, i] >= sum(real.values())[i])) / (1 + N_DRAW))))
-    for t, ph in zip(tests, holm([t['p'] for t in tests])):
-        t['p_holm'] = float(ph)
+    for t, ph, ph1 in zip(tests, holm([t['p'] for t in tests]), holm([t['p_one_sided'] for t in tests])):
+        t['p_holm'], t['p_holm_one_sided'] = float(ph), float(ph1)
     T = pd.DataFrame(tests)
     A.to_csv(out_dir / 'p9_alarm_latency.csv', index=False)
     T.to_csv(out_dir / 'p9_alarm_latency_tests.csv', index=False)
