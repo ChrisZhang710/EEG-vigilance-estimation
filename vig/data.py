@@ -135,6 +135,46 @@ def zscore_sessions(E, sess, norm, calib=CALIB_WINDOWS):
     return E
 
 
+EA_RANK_TOL = 1e-6       # 2026-12-22: eigenvalues of the EA reference below this share of the largest are null directions
+
+
+def ea_whitener(R):
+    """R^(-1/2) of a reference covariance, zero along its null directions (pseudo-inverse).
+
+    Added 2026-12-22. The released Cao 2019 recordings are rank-deficient (artefact removal, mastoid reference; in the
+    8-electrode montage three electrodes are means of neighbours), so the plain inverse square root divided numerical
+    noise by ~0: with 30 electrodes the aligned signal after the calibration grew by a factor of 10^3 in amplitude.
+    The null eigenvalues lie below 1e-8 of the largest one and all others above 1e-6. SEED-VIG references have full
+    rank (smallest ratio 1e-5), so nothing changes there."""
+    w, V = np.linalg.eigh(R.astype(np.float64))
+    iw = np.where(w > EA_RANK_TOL * w[-1], 1.0 / np.sqrt(np.maximum(w, 1e-10)), 0.0)
+    return ((V * iw) @ V.T).astype(np.float32)
+
+
+def check_aligned(x):
+    """Stop when an aligned session is numerically broken: the reference windows have unit variance by construction, so the
+    typical window must stay within a few orders of magnitude of 1 (seen: up to ~1e2 in both datasets, > 1e6 in the error of
+    2026-12-22)."""
+    v = float(np.median(x.var(axis=2).max(axis=1)))
+    if not np.isfinite(x).all() or v > 1e4:
+        raise FloatingPointError(f'Euclidean alignment failed: typical window variance {v:.3g} (expected ~1)')
+    return x
+
+
+def check_output(raw, session, name, calib=38):
+    """Stop when a finished run is numerically broken: non-finite outputs, or an output that is flat during the calibration
+    and moves afterwards in more than half of the sessions."""
+    o = np.asarray(raw, float).reshape(len(raw), -1)
+    if not np.isfinite(o).all():
+        raise FloatingPointError(f'{name}: {(~np.isfinite(o)).any(1).sum()} windows without a finite output')
+    flat = []
+    for s in np.unique(session):
+        i = np.flatnonzero(session == s)
+        flat.append(o[i[:calib]].std(0).max() < 1e-2 * o[i[calib:]].std(0).max())
+    if np.mean(flat) > 0.5:
+        raise FloatingPointError(f'{name}: output flat during the calibration in {sum(flat)}/{len(flat)} sessions')
+
+
 def normalize_raw_session(x, mode, calib=None):
     """x [n, C, T]; statistics from the first `calib` windows (None = whole session)."""
     x = x.astype(np.float32)
@@ -145,9 +185,7 @@ def normalize_raw_session(x, mode, calib=None):
     if mode == 'ea':                                   # He & Wu 2019
         x = x - x.mean(axis=2, keepdims=True)
         R = (np.einsum('nct,ndt->cd', x[ref], x[ref]) / (x[ref].shape[0] * x.shape[2]))
-        w, V = np.linalg.eigh(R.astype(np.float64))
-        Rinv = (V * (1.0 / np.sqrt(np.maximum(w, 1e-10)))) @ V.T
-        return np.einsum('cd,ndt->nct', Rinv.astype(np.float32), x)
+        return check_aligned(np.einsum('cd,ndt->nct', ea_whitener(R), x))
     if mode == 'ea_inc':                               # P7-1: causal, incremental EA (real time only)
         x = x - x.mean(axis=2, keepdims=True)
         if not calib:                                  # offline: identical to 'ea' over the whole session
@@ -156,13 +194,9 @@ def normalize_raw_session(x, mode, calib=None):
         R = C[:calib].mean(0)
         b = np.exp(-1.0 / EA_INC_TAU)
         out = np.empty_like(x)
-
-        def isqrt(R_):
-            w, V = np.linalg.eigh(R_)
-            return ((V * (1.0 / np.sqrt(np.maximum(w, 1e-10)))) @ V.T).astype(np.float32)
-        out[:calib] = np.einsum('cd,ndt->nct', isqrt(R), x[:calib])
+        out[:calib] = np.einsum('cd,ndt->nct', ea_whitener(R), x[:calib])
         for t in range(calib, len(x)):                 # window t is whitened with the reference of windows < t
-            out[t] = isqrt(R) @ x[t]
+            out[t] = ea_whitener(R) @ x[t]
             R = b * R + (1 - b) * C[t]
         return out
     raise ValueError(mode)

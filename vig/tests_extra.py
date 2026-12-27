@@ -66,8 +66,8 @@ def tests_extra_assets(out_dir, gen):
     rr = r'>{\raggedright\arraybackslash}'
     body = [r'{\scriptsize\setlength{\tabcolsep}{2.5pt}',
             r'\begin{longtable}{' + rr + 'p{3.0cm}l' + rr + 'p{2.0cm}' + rr + 'p{3.1cm}rrrrr}',
-            r'\caption{All paired tests of the additional analyses (P4: newer and pretrained models; P7: review '
-            r'analyses; P8: baselines, eye signals, normalisation, variance matching, training checks). Wilcoxon '
+            r'\caption{All paired tests of the additional analyses in SEED-VIG (newer and pretrained models, alignment, '
+            r'fine-tuning, calibration, baselines, eye signals, normalisation, variance matching, training checks). Wilcoxon '
             r'signed-rank over subjects, Holm within the family in the first column (as run); $\bar{A}$, $\bar{B}$: '
             r'means; A/B: subjects better with A / with B (for RMSE lower is better). Bold: $p_{\text{Holm}}<0.05$. '
             r'The artefact-injection rows are '

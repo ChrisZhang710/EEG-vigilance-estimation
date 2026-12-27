@@ -78,6 +78,11 @@ python scripts/tracking_checks.py      # autocorrelation, time scale, lag and ca
 python scripts/line_noise_check.py     # effect of a 50-Hz notch filter on the features (needs the cache written by prepare)
 python scripts/index_vs_ridge.py       # fixed spectral index against the ridge model, both datasets
 python scripts/false_alarm_states.py   # PERCLOS at the time of each false alarm
+python scripts/rankfix_and_gru.py --only GRU   # recurrent baseline, both datasets (GPU)
+python scripts/gru_and_limits.py       # GRU against the ridge; corrected outputs limited to 0-1
+python scripts/driving_label_checks.py # reaction-time label: range, limits, scale correction per person
+python scripts/audit_outputs.py        # sanity check of every saved run
+python tests/test_pipeline.py          # numerical safety tests (alignment, causality); no data needed
 ```
 
 Useful options: `--only <substring>` runs a subset, `--device cpu-only` runs only the linear models,

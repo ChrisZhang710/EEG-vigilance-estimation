@@ -50,7 +50,7 @@ _TEST_NORM = {}                     # P7-1: test-side normalisation, computed on
 
 def raw_features(exp, channels):
     kind = 'offline' if exp.mode == 'offline' else 'causal'
-    if exp.model == 'vignet':                   # P9-M: VIGNet takes the DE of Ridge (offline smoothed / real-time causal)
+    if exp.model in ('vignet', 'gru'):          # P9-M: VIGNet (and the GRU) takes the DE of Ridge (offline smoothed / real-time causal)
         E = load_de('lds' if exp.mode == 'offline' else 'causal', exp.norm or ('full' if exp.mode == 'offline' else 'calib'))
         return np.ascontiguousarray(E[:, channel_idx(channels)], dtype=np.float32)
     if exp.model in ('cbramod', 'labram'):      # 200 Hz, 0.3-75 Hz + 50 Hz notch, units of 100 uV (the checkpoint's input)
@@ -60,7 +60,7 @@ def raw_features(exp, channels):
 
 
 def features(exp):
-    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'time'):
+    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'gru', 'time'):
         return None                     # loaded per channel set (see raw_features); 'time' uses no signal
     feat = exp.extra.get('feat')
     if feat:                            # P8: precomputed per-window features data/<feat>.npy, [N, F] or [N, C, B]
@@ -124,7 +124,7 @@ def run(exp, out_dir, nested=None, log=print):
     else:
         splits = random_kfold(meta['label'])
     gpu, gpu_ch = None, None
-    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer'):
+    if exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'gru'):
         import torch
         from .models import device
         tgt_gpu = torch.from_numpy(target).to(device())
@@ -227,7 +227,7 @@ def run(exp, out_dir, nested=None, log=print):
             o = emocaps_fit_predict(Xc[tr], target[tr], [Xc[te]], exp.task, seed)[0]
             info.update(alpha=alpha, inner_score=sc)
 
-        elif exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer'):
+        elif exp.model in ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'gru'):
             import torch
             from .models import DEEP_EPOCHS, EEGNET_HP, eegnet_train
             names = tuple(info['channels'])
@@ -299,6 +299,9 @@ def run(exp, out_dir, nested=None, log=print):
             f'{json.dumps({kk: v for kk, v in info.items() if kk != "channels"}, default=float)} '
             f'({time.time() - t0:.0f}s)')
 
+    if exp.split == 'subject' and exp.model != 'time':
+        from .data import check_output
+        check_output(out, meta['session'], exp.name, CALIB_WINDOWS)
     np.savez(out_dir / 'predictions.npz', out=out, mask=mask)
     ck.unlink(missing_ok=True)
     (out_dir / 'exp.json').write_text(json.dumps(

@@ -78,11 +78,34 @@ def _both_tasks(text):
     return any(len(v) == 2 for v in seen.values())
 
 
+_PLAIN = [  # 2026-12-27: remaining run codes in the lists of all tests (supplement); longest first
+    (r'(?<=& )P[24789] (alarms|EEGNet)', r'\1'), (r'^P4 (?!alarm)', 'Newer models, '), (r'^P2 regressors', 'Further regressors'), (r'^P[24789] ', ''),
+    (r'Ridge-8-rob-VM|Ridge-8-rob \+ VM', 'Ridge-8 (median/MAD) + VM'), (r'(LR|Ridge)-8-rob\b', r'\1-8 (median/MAD)'),
+    (r'(LR|Ridge)-8-pop\b', r'\1-8 (training-population z-score)'), (r'(LR|Ridge)-8-wholenorm\b', r'\1-8 (whole-session z-score)'),
+    (r'(LR|Ridge)-8-LDScalib\b', r'\1-8 (LDS, 5-min z-score)'),
+    (r'Ridge-8-VMnw\b', 'Ridge-8 + VM$_n$ (within-subject SD)'), (r'Ridge-8-VMn\b', 'Ridge-8 + VM$_n$'),
+    (r'Ridge-8-VMw\b', 'Ridge-8 + VM (within-subject SD)'), (r'(?<![\w@-])(Ridge-(?:8|17|nested8))-VM\b', r'\1 + VM'),
+    (r'Index-8-ta\b', r'Index without $\\gamma$'), (r'Ratio-8-tab\b', r'$\\log[(\\theta+\\alpha)/\\beta]$'), (r'Ratio-8-tb\b', r'$\\log(\\theta/\\beta)$'),
+    (r'same VM for every regressor \(pooled\)', 'same VM for every regressor (SD of all windows)'),
+    (r'same VM for every regressor \(within\)', 'same VM for every regressor (mean within-subject SD)'),
+    (r'\bincEA\b', 'incremental EA'), (r'epoch cap 40', 'up to 40 epochs'), (r'Conformer (regression|classification)', r'EEG-Conformer \1'),
+    (r'EEG-EEG-', 'EEG-'), (r'original FT', 'original fine-tuning'), (r'full FT', 'full fine-tuning'), (r'fatigue networks', 'drowsiness networks')]
+
+
+def plain_names(text):
+    """Internal codes (P4 / P7 / P8 blocks, run suffixes) -> words, for the lists of all tests."""
+    for a, b in _PLAIN:
+        text = re.sub(a, b, text, flags=re.M)
+    return re.sub(r'^[a-z](?=[^&\n]* & )', lambda m: m.group(0).upper(), text, flags=re.M)
+
+
 def relabel_tables(gen):
     changed = []
     for f in sorted(Path(gen).glob('tab_*.tex')):
         t = f.read_text(encoding='utf-8')
         new = readable(t, task_words=_both_tasks(t))
+        if f.name == 'tab_tests_extra.tex':
+            new = plain_names(new)
         if new != t:
             f.write_text(new, encoding='utf-8')
             changed.append(f.name)

@@ -186,3 +186,23 @@ class Deformer(nn.Module):
         x = self.cnn_encoder(eeg.unsqueeze(1))                      # (b, k, 1, t/2)
         x = x.reshape(x.shape[0], x.shape[1], -1) + self.pos_embedding
         return self.mlp_head(self.transformer(x))
+
+
+class CausalGRU(nn.Module):
+    """Temporal baseline added 2026-12-22 (not a published network): one GRU layer over the per-window DE of the last c
+    windows (real time: current and past windows only, start of a session padded with its first window), dropout, linear
+    read-out of the last state. Input [B, C, c * F] as gathered by vig.models._gather from DE [N, C, F]; F = 4 bands.
+    Fixed before running: c = 38 windows (5 min), 32 hidden units, z-scored DE clipped to +-10; epochs (1-20) and the EMA by
+    the same inner CV as every other network."""
+
+    def __init__(self, n_ch, n_t, n_out, n_band=4, hidden=32, drop=0.5):
+        super().__init__()
+        self.n_band = n_band
+        self.gru = nn.GRU(n_ch * n_band, hidden, batch_first=True)
+        self.drop = nn.Dropout(drop)
+        self.fc = nn.Linear(hidden, n_out)
+
+    def forward(self, x):
+        B, C, T = x.shape
+        h = x.reshape(B, C, T // self.n_band, self.n_band).permute(0, 2, 1, 3).reshape(B, T // self.n_band, C * self.n_band)
+        return self.fc(self.drop(self.gru(h.clamp(-10, 10))[0][:, -1]))

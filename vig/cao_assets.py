@@ -200,8 +200,11 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
         alarm_row,
     ]
     # replicated? (judgement from the tests reported in the paper, Section "What replicates")
-    verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', 'yes (no deep advantage)',
-               'yes (no deep advantage)', alarm_verdict]   # P9-I: no non-inferiority claim in the main text
+    def deep(run):                        # 2026-12-27: say so when the network is higher, if not significantly
+        return ('yes (deep higher, n.s.)' if g('realtime', run, 'r') > g('realtime', 'Ridge-ours8', 'r')
+                else 'yes (no deep advantage)')
+    verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', deep('EEGNet-ours8-reg'),
+               deep('Conformer-ours8-reg'), alarm_verdict]   # P9-I: no non-inferiority claim in the main text
     # mock review 3 (2026-12-14), major 1: the same post hoc output correction for every model, CCC, both datasets
     # (SEED-VIG: p8_symvm_*.csv; Cao 2019: p8_cao_symvm_*.csv, our 8 electrodes; pooled SD of the other subjects)
     s8, s9, t9 = out_dir / 'p8_symvm_summary.csv', out_dir / 'p8_cao_symvm_summary.csv', out_dir / 'p8_cao_symvm_tests.csv'

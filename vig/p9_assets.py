@@ -261,15 +261,24 @@ def _deep_settings(out_dir, gen):
              r'1 unit or 3 classes (original: 2); batch norm with running statistics', no_pre, ea, search_deep(E0),
              f'{E0}; {_epochs(out_dir, "ICNN-8-reg")}', f"{o['icnn']['cls']}, lr {_sci(o['icnn']['lr'])}, batch {bs}",
              str(n_seed('ICNN-8-reg')))]
+    if (out_dir / 'realtime__GRU-8-reg').exists():       # 2026-12-22 temporal baseline
+        rows += [('GRU (temporal baseline)', de + f' of the last {CALIB_WINDOWS} windows', no_pre,
+                  f'DE z-scored per session (real time: {cal}), clipped to $\\pm$10; no alignment', search_deep(E0),
+                  f'{E0}; {_epochs(out_dir, "GRU-8-reg")}',
+                  f"{o['gru']['cls']}, lr {_sci(o['gru']['lr'])}, batch {bs}, dropout {EEGNET_HP['dropout']}",
+                  str(n_seed('GRU-8-reg')))]
     rr = r'>{\raggedright\arraybackslash}'
     head = (r'Network & Input & Electrodes $\to$ pre-training montage & Per-session normalisation / alignment & '
             r'Chosen in the inner 4-fold CV & Epoch cap; chosen, median [range] & Optimiser & Seeds \\')
-    # sized for the supplement (article, 2.2-cm margins = 16.6-cm text width; needs the array package)
+    # sized for the supplement (article, 2.2-cm margins = 16.6-cm text width; needs array and longtable: it spans two pages)
     body = [r'{\scriptsize\setlength{\tabcolsep}{3pt}',
-            r'\begin{tabular}{' + rr + 'p{1.9cm}' + rr + 'p{2.2cm}' + rr + 'p{2.1cm}' + rr + 'p{2.0cm}' + rr +
-            'p{2.0cm}' + rr + 'p{1.5cm}' + rr + 'p{2.1cm}c}', r'\toprule', head, r'\midrule']
-    body += [' & '.join(r) + r' \\' for r in rows]
-    body += [r'\bottomrule', r'\end{tabular}}']
+            r'\begin{longtable}{' + rr + 'p{1.9cm}' + rr + 'p{2.2cm}' + rr + 'p{2.1cm}' + rr + 'p{2.0cm}' + rr +
+            'p{2.0cm}' + rr + 'p{1.5cm}' + rr + 'p{2.1cm}c}',
+            r'\caption{Training settings of the deep networks (real-time protocol unless stated). Epochs chosen: median and range '
+            r'over the 21 outer folds.}\label{tab:deepsettings}\\', r'\toprule', head, r'\midrule', r'\endfirsthead',
+            r'\toprule', head, r'\midrule', r'\endhead']
+    body += [' & '.join(r) + r' \\ \addlinespace' for r in rows]
+    body += [r'\bottomrule', r'\end{longtable}}']
     (gen / 'tab_deep_settings.tex').write_text('\n'.join(body) + '\n', encoding='utf-8')
 
 

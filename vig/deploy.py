@@ -210,8 +210,8 @@ class _DeepRaw:
     def calibrate(self, F):
         x = F - F.mean(axis=2, keepdims=True)
         R = np.einsum('nct,ndt->cd', x, x) / (x.shape[0] * x.shape[2])
-        w, V = np.linalg.eigh(R.astype(np.float64))
-        self.Rinv = ((V * (1.0 / np.sqrt(np.maximum(w, 1e-10)))) @ V.T).astype(np.float32)
+        from .data import ea_whitener            # same rule as in training: null directions are ignored (2026-12-22)
+        self.Rinv = ea_whitener(R)
 
     def predict(self, F):
         x = F - F.mean(axis=2, keepdims=True)

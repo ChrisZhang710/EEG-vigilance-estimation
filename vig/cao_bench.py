@@ -197,11 +197,18 @@ def run(e, out_dir, nested=None, log=print):
         X = de_features(e.mode, meta)[:, [ALL.index(c) for c in MONTAGES[e.montage]]]
     if e.model == 'probe':
         X = emb_features(e.mode, meta, MONTAGES[e.montage])
-    if e.model in ('eegnet', 'conformer', 'vignet', 'icnn', 'deformer'):
+    if e.model in ('eegnet', 'conformer', 'vignet', 'icnn', 'deformer', 'gru'):
         import torch
         from .models import device
         dev = device()
-        if e.model == 'vignet':                  # P9-M: VIGNet takes the DE features (as Ridge)
+        ctx = None
+        c = int(e.extra.get('context', 1))
+        if c > 1:                                # the c most recent windows of the same session, oldest first
+            i0 = np.array([np.flatnonzero(meta['session'] == s)[0] for s in np.unique(meta['session'])])
+            first = i0[np.searchsorted(np.unique(meta['session']), meta['session'])]
+            now = np.arange(N)
+            ctx = torch.from_numpy(np.stack([np.maximum(now - k, first) for k in range(c - 1, -1, -1)], 1)).to(dev)
+        if e.model in ('vignet', 'gru'):                  # P9-M: VIGNet takes the DE features (as Ridge)
             gpu = torch.from_numpy(np.ascontiguousarray(
                 de_features(e.mode, meta)[:, [ALL.index(c) for c in MONTAGES[e.montage]]], dtype=np.float32)).to(dev)
         else:
@@ -212,7 +219,7 @@ def run(e, out_dir, nested=None, log=print):
         if str(test_s) in folds_info:
             continue
         t0 = time.time()
-        seed = SEED + 100 * int(test_s)
+        seed = SEED + 100 * int(test_s) + 1000 * int(e.extra.get('seed_offset', 0))
         info = {}
         k_in = 4
         if e.extra.get('n_train'):               # P9-F: learning curve, n random training people (inner k = min(4, n))
@@ -280,7 +287,7 @@ def run(e, out_dir, nested=None, log=print):
                 curves = np.full((Emax,) + ((len(tr), 3) if e.task == 'cls' else (len(tr),)), np.nan)
                 for j, (itr, iva) in enumerate(inner):
                     _, c = eegnet_train(gpu, tgt, t_(itr[valid[itr]]), e.task, Emax, seed + j + 1,
-                                        eval_idx=[t_(iva)], arch=e.model)
+                                        eval_idx=[t_(iva)], arch=e.model, ctx=ctx)
                     rows = [pos[v] for v in iva]
                     for ep in range(Emax):
                         curves[ep][rows] = c[ep][0]
@@ -292,7 +299,7 @@ def run(e, out_dir, nested=None, log=print):
                 epochs, alpha, sc = best
             else:
                 epochs, alpha, sc = e.fixed_hp['epochs'], e.fixed_alpha or 0.0, np.nan
-            _, c = eegnet_train(gpu, tgt, t_(fit), e.task, epochs, seed, eval_idx=[t_(te)], arch=e.model)
+            _, c = eegnet_train(gpu, tgt, t_(fit), e.task, epochs, seed, eval_idx=[t_(te)], arch=e.model, ctx=ctx)
             o = c[-1][0]
             if e.task == 'reg':
                 o = lo + o * (hi - lo)
@@ -310,6 +317,9 @@ def run(e, out_dir, nested=None, log=print):
         log(f'[cao {e.name}] fold {kf + 1}/{len(splits)} test={test_s} '
             f'{json.dumps({k: v for k, v in info.items() if k not in ("channels", "varmatch", "target_map")}, default=float)} '
             f'({time.time() - t0:.0f}s)')
+    if e.split == 'subject':
+        from .data import check_output
+        check_output(raw, meta['session'], e.name)
     np.savez(out_dir / 'predictions.npz', out=out, raw=raw, mask=mask)
     if ck.exists():
         ck.unlink()

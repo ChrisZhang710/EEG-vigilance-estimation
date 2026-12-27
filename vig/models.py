@@ -158,7 +158,7 @@ def _eegnet_out(model, X, idx, task, bs=2048, ctx=None):
 # braindecode implementations; same input, alignment, epoch search (1-20) and loss as EEGNet. Optimiser settings
 # follow the original papers: ShallowConvNet AdamW lr 6.25e-4 (braindecode default for this model),
 # EEG-Conformer Adam lr 2e-4, betas (0.5, 0.999) (Song et al. 2023).
-DEEP_MODELS = ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer')
+DEEP_MODELS = ('eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'gru')
 # P4-2 CBraMod fine-tuning (Wang et al. 2025): AdamW, backbone lr 1e-4, head lr 1e-3, weight decay 0.05, gradient
 # clipping 1.0, as in the authors' fine-tuning scripts. Epochs 1-5 by the same inner CV (compute budget; the
 # pre-trained backbone converges within a few epochs).
@@ -169,7 +169,8 @@ DEEP_OPT = {'eegnet': dict(cls='Adam', lr=1e-3), 'shallow': dict(cls='AdamW', lr
             # P9-M fatigue networks, optimiser as in each authors' code (VIGNet / InterpretableCNN: Adam 1e-3;
             # EEG-Deformer: Adam 1e-3, weight decay 1e-5; its cosine schedule over 200 epochs is not used, epochs 1-20 by inner CV)
             'vignet': dict(cls='Adam', lr=1e-3), 'icnn': dict(cls='Adam', lr=1e-3),
-            'deformer': dict(cls='Adam', lr=1e-3, weight_decay=1e-5)}
+            'deformer': dict(cls='Adam', lr=1e-3, weight_decay=1e-5),
+            'gru': dict(cls='Adam', lr=1e-3)}
 
 
 def build_deep(arch, n_ch, n_t, n_out, drop=0.5, sfreq=128, ch_names=None):
@@ -187,6 +188,9 @@ def build_deep(arch, n_ch, n_t, n_out, drop=0.5, sfreq=128, ch_names=None):
     if arch == 'vignet':                         # P9-M: n_t = number of DE bands (input [N, C, bands])
         from .fatigue_nets import VIGNet
         return VIGNet(n_ch, n_t, n_out)
+    if arch == 'gru':                            # 2026-12-22: causal GRU over the last c windows (input [N, C, c * bands])
+        from .fatigue_nets import CausalGRU
+        return CausalGRU(n_ch, n_t, n_out, drop=drop)
     if arch == 'icnn':
         from .fatigue_nets import InterpretableCNN
         return InterpretableCNN(n_ch, n_t, n_out)

@@ -43,7 +43,7 @@ sys.path.insert(0, str(ROOT))
 from vig.experiment import Exp  # noqa: E402
 
 OPT_IN_BLOCKS = {'p9_deformer'}          # P9-N: EEG-Deformer stopped, kept for a possible reviewer request
-GPU_MODELS = {'emocaps', 'eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer'}
+GPU_MODELS = {'emocaps', 'eegnet', 'shallow', 'conformer', 'cbramod', 'labram', 'vignet', 'icnn', 'deformer', 'gru'}
 
 
 def load_experiments(path=ROOT / 'configs' / 'experiments.yaml'):
