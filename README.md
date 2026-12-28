@@ -85,6 +85,8 @@ python scripts/domain_generalization.py --set realtime   # adversarial domain ge
 python scripts/published_comparison.py # scores per session for the comparison with published results; level correlation of every model
 python scripts/no_gamma.py --cls          # ridge without the gamma band: logistic regression (cached), then
 python scripts/no_gamma.py                # tracking, eye and time controls, classes and the relative alarm
+python scripts/error_and_controls.py scale nets post tost rt bands sites eyes alarm   # split of the squared error, least-squares rescaling, further post hoc checks (CPU)
+python scripts/figures_jne.py             # figures of the alarm (needs the outputs of `run_all.py paper` and of the line above)
 python scripts/fm_calibrated.py        # foundation models with per-user calibration and spatial electrode order (GPU)
 python scripts/driving_label_checks.py # reaction-time label: range, limits, scale correction per person
 python scripts/audit_outputs.py        # sanity check of every saved run
