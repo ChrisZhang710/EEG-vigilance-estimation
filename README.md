@@ -81,6 +81,8 @@ python scripts/false_alarm_states.py   # PERCLOS at the time of each false alarm
 python scripts/rankfix_and_gru.py --only GRU   # recurrent baseline, both datasets (GPU)
 python scripts/gru_and_limits.py       # GRU against the ridge; corrected outputs limited to 0-1
 python scripts/review_checks.py        # delta and gamma band, lagged ridge, episodes, re-triggers, label alignment, threshold unit, electrode selection
+python scripts/domain_generalization.py --set realtime   # adversarial domain generalization networks (CPU; also --set offline, eog, driving; then --analyse)
+python scripts/published_comparison.py # scores per session for the comparison with published results; level correlation of every model
 python scripts/fm_calibrated.py        # foundation models with per-user calibration and spatial electrode order (GPU)
 python scripts/driving_label_checks.py # reaction-time label: range, limits, scale correction per person
 python scripts/audit_outputs.py        # sanity check of every saved run
