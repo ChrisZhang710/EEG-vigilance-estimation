@@ -83,6 +83,8 @@ python scripts/gru_and_limits.py       # GRU against the ridge; corrected output
 python scripts/review_checks.py        # delta and gamma band, lagged ridge, episodes, re-triggers, label alignment, threshold unit, electrode selection
 python scripts/domain_generalization.py --set realtime   # adversarial domain generalization networks (CPU; also --set offline, eog, driving; then --analyse)
 python scripts/published_comparison.py # scores per session for the comparison with published results; level correlation of every model
+python scripts/no_gamma.py --cls          # ridge without the gamma band: logistic regression (cached), then
+python scripts/no_gamma.py                # tracking, eye and time controls, classes and the relative alarm
 python scripts/fm_calibrated.py        # foundation models with per-user calibration and spatial electrode order (GPU)
 python scripts/driving_label_checks.py # reaction-time label: range, limits, scale correction per person
 python scripts/audit_outputs.py        # sanity check of every saved run
