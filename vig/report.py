@@ -68,6 +68,10 @@ P4_REG = ['Shallow-8-reg', 'Conformer-8-reg', 'Shallow-17-reg', 'Conformer-17-re
 P4_CLS = ['Shallow-8-cls', 'Conformer-8-cls', 'Shallow-17-cls', 'Conformer-17-cls',
           'CBraMod-8-cls', 'CBraModLP-8-cls', 'CBraModLP-17-cls', 'LaBraM-8-cls',
           'CBraMod-17-cls', 'LaBraM-17-cls']
+# 2026-12-28 (review): every network of main-text Table 4 against the linear model in ONE family per mode and metric; before,
+# VIGNet and InterpretableCNN, which were added later, had a family of their own.
+NET_REG = ['EEGNet-8-reg', 'EEGNet-17-reg'] + P4_REG + ['VIGNet-8-reg', 'ICNN-8-reg']
+NET_CLS = ['EEGNet-8-cls', 'EEGNet-17-cls'] + P4_CLS + ['VIGNet-8-cls', 'ICNN-8-cls']
 FAMILIES = [
     # (family name, mode, reference, others, metrics)
     ('Classification, real-time', 'realtime', 'LR-8',
@@ -86,10 +90,10 @@ FAMILIES = [
     ('Scale correction, offline', 'offline', 'Ridge-8',
      ['Ridge-8-selRMSE', 'Ridge-8-selCCC', 'Ridge-8-VM'], ['ccc', 'rmse', 'r', 'macroF1', 'balAcc']),
     # P4 (separate families, TODO P5-1): same references as the main families
-    ('P4 classification, real-time', 'realtime', 'LR-8', P4_CLS, ['macroF1', 'balAcc']),
-    ('P4 classification, offline', 'offline', 'LR-8', P4_CLS, ['macroF1', 'balAcc']),
-    ('P4 regression, real-time', 'realtime', 'Ridge-8', P4_REG, ['r', 'rmse', 'ccc']),
-    ('P4 regression, offline', 'offline', 'Ridge-8', P4_REG, ['r', 'rmse', 'ccc']),
+    ('P4 classification, real-time', 'realtime', 'LR-8', NET_CLS, ['macroF1', 'balAcc']),
+    ('P4 classification, offline', 'offline', 'LR-8', NET_CLS, ['macroF1', 'balAcc']),
+    ('P4 regression, real-time', 'realtime', 'Ridge-8', NET_REG, ['r', 'rmse', 'ccc']),
+    ('P4 regression, offline', 'offline', 'Ridge-8', NET_REG, ['r', 'rmse', 'ccc']),
     # P2 (separate families so the main Holm families are unchanged)
     ('P2 regressors, real-time', 'realtime', 'Ridge-8', ['EmoCaps-8-reg', 'EEGNet-8-reg-ctx3'], ['r', 'ccc', 'rmse']),
     ('P2 regressors, offline', 'offline', 'Ridge-8', ['EmoCaps-8-reg'], ['r', 'ccc', 'rmse']),
@@ -167,14 +171,6 @@ FAMILIES = [
     ('P8 new deep variants vs linear, classification, real-time', 'realtime', 'LR-8',
      ['EEGNet-8-cls-incEA-E40', 'Conformer-8-cls-E40', 'LaBraM-8-cls-recipe', 'CBraMod-8-cls-full-lr1e5'],
      ['macroF1', 'balAcc']),
-    # P9-M (2026-12-03) fatigue / vigilance networks vs linear (own families, as P4 / P7 / P8; the joint 8-model
-    # comparison is in vig/equiv.py and the seed check in vig/p8.py)
-    ('P9 fatigue networks vs linear, regression, real-time', 'realtime', 'Ridge-8',
-     ['VIGNet-8-reg', 'ICNN-8-reg'], ['r', 'ccc', 'rmse']),
-    ('P9 fatigue networks vs linear, regression, offline', 'offline', 'Ridge-8',
-     ['VIGNet-8-reg', 'ICNN-8-reg'], ['r', 'ccc', 'rmse']),
-    ('P9 fatigue networks vs linear, classification, real-time', 'realtime', 'LR-8',
-     ['VIGNet-8-cls', 'ICNN-8-cls'], ['macroF1', 'balAcc']),
 ]
 
 

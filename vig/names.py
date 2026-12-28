@@ -79,7 +79,7 @@ def _both_tasks(text):
 
 
 _PLAIN = [  # 2026-12-27: remaining run codes in the lists of all tests (supplement); longest first
-    (r'(?<=& )P[24789] (alarms|EEGNet)', r'\1'), (r'^P4 (?!alarm)', 'Newer models, '), (r'^P2 regressors', 'Further regressors'), (r'^P[24789] ', ''),
+    (r'(?<=& )P[24789] (alarms|EEGNet)', r'\1'), (r'^P4 (?=(classification|regression), )', 'All networks vs linear, '), (r'^P4 (?!alarm)', 'Newer models, '), (r'^P2 regressors', 'Further regressors'), (r'^P[24789] ', ''),
     (r'Ridge-8-rob-VM|Ridge-8-rob \+ VM', 'Ridge-8 (median/MAD) + VM'), (r'(LR|Ridge)-8-rob\b', r'\1-8 (median/MAD)'),
     (r'(LR|Ridge)-8-pop\b', r'\1-8 (training-population z-score)'), (r'(LR|Ridge)-8-wholenorm\b', r'\1-8 (whole-session z-score)'),
     (r'(LR|Ridge)-8-LDScalib\b', r'\1-8 (LDS, 5-min z-score)'),

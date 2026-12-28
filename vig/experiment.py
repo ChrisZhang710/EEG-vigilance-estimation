@@ -45,6 +45,7 @@ class Exp:
     extra: dict = field(default_factory=dict)
 
 
+FM_SD = 0.11                        # typical SD of the calibration signal in units of 100 uV (median over sessions, electrodes)
 _TEST_NORM = {}                     # P7-1: test-side normalisation, computed once per channel set
 
 
@@ -54,6 +55,9 @@ def raw_features(exp, channels):
         E = load_de('lds' if exp.mode == 'offline' else 'causal', exp.norm or ('full' if exp.mode == 'offline' else 'calib'))
         return np.ascontiguousarray(E[:, channel_idx(channels)], dtype=np.float32)
     if exp.model in ('cbramod', 'labram'):      # 200 Hz, 0.3-75 Hz + 50 Hz notch, units of 100 uV (the checkpoint's input)
+        if exp.extra.get('fm_calib'):            # 2026-12-28: per-user calibration as for the other models (causal z-score per
+            # electrode with the first 5 min), rescaled by one constant to the amplitude the checkpoints were trained on
+            return load_raw(kind, 'full' if exp.mode == 'offline' else 'calib', channels, mode='zscore', fs=200) * np.float32(FM_SD)
         return load_raw(kind, None, channels, mode='none', fs=200)
     variant = 'bw50' if exp.extra.get('raw_band') == 50 else ''     # P9-H: 1-50 Hz band-pass (real time only)
     return load_raw(kind, 'full' if exp.mode == 'offline' else 'calib', channels, mode=exp.raw_norm, variant=variant)

@@ -20,8 +20,8 @@ import pandas as pd
 
 from .constants import ALL_CHANNELS, CALIB_WINDOWS, CLASS_NAMES, GREEDY8, ROOT
 from .data import GRID_POS
-from .metrics import bootstrap_ci, output_to_pred
-from .report import P4_CLS, P4_REG, collect, run_tests
+from .metrics import bootstrap_ci, holm, output_to_pred, paired_wilcoxon
+from .report import NET_CLS, NET_REG, collect, run_tests
 
 REPORT = ROOT / 'report'
 GEN = REPORT / 'generated'
@@ -101,7 +101,8 @@ MLABEL = {'acc': 'Acc.', 'macroF1': 'macro-F1', 'balAcc': r'bal.\ acc.', 'r': '$
           'ccc': 'CCC', 'skill': 'Skill', 'sdratio': r'$\sigma_{\hat y}/\sigma_y$', 'bias': 'Bias'}
 
 
-P4_ROWS = [('Ridge-8', 'LR-8'), ('EEGNet-8-reg', 'EEGNet-8-cls'), ('Shallow-8-reg', 'Shallow-8-cls'),
+P4_ROWS = [('Ridge-8', 'LR-8'), ('Ridge-8-selCCC', None), ('EEGNet-8-reg', 'EEGNet-8-cls'),
+           ('EEGNet-8-reg-incEA', 'EEGNet-8-cls-incEA'), ('Shallow-8-reg', 'Shallow-8-cls'),
            ('Conformer-8-reg', 'Conformer-8-cls'), ('CBraMod-8-reg', 'CBraMod-8-cls'),
            ('LaBraM-8-reg', 'LaBraM-8-cls'), ('CBraModLP-8-reg', 'CBraModLP-8-cls'),
            ('VIGNet-8-reg', 'VIGNet-8-cls'), ('ICNN-8-reg', 'ICNN-8-cls'),        # P9-N fatigue networks
@@ -111,39 +112,67 @@ P4_ROWS = [('Ridge-8', 'LR-8'), ('EEGNet-8-reg', 'EEGNet-8-cls'), ('Shallow-8-re
            ('LaBraM-17-reg', 'LaBraM-17-cls'), ('CBraModLP-17-reg', 'CBraModLP-17-cls')]
 
 
-def p4_assets(S, T):
-    """P4-1: linear vs. EEGNet vs. ShallowConvNet vs. EEG-Conformer, offline and real time; macros p4@mode@model@metric
-    and p4p@mode@model@metric (Holm p vs. Ridge-8 / LR-8 in the separate P4 families, TODO P5-1)."""
+def same_correction_ccc(out, y, subject, mask, per_subject=False):
+    """Mean CCC after the same post hoc variance matching for every model: each subject's output is mapped with the mean / SD
+    of the other subjects' outputs and labels (as vig/lcurve.py and Supplementary Table S5)."""
+    v = []
+    for s in np.unique(subject[mask]):
+        i, o = mask & (subject == s), mask & (subject != s)
+        z = y[o].mean() + y[o].std() / out[o].std() * (out[i] - out[o].mean())
+        a, b = z, y[i]
+        v.append(2 * np.mean((a - a.mean()) * (b - b.mean())) / (a.var() + b.var() + (a.mean() - b.mean()) ** 2))
+    return np.array(v) if per_subject else float(np.mean(v))
+
+
+def p4_assets(S, T, runs=None, meta=None, mask=None):
+    """Main-text Table 4 (networks against the linear models, offline and real time); macros p4@mode@model@metric and
+    p4p@mode@model@metric (Holm p vs. Ridge-8 / LR-8, all networks in one family per mode and metric: vig/report.py NET_*).
+    The uncorrected CCC carries no mark (it favours every output that is less compressed than the ridge's); CCC_post is the CCC
+    after the same post hoc correction for every model, tested in one family over the networks."""
     lines = ['\\makeatletter']
     rows = []
+    incea, bycc = 'EEGNet-8-reg-incEA', 'Ridge-8-selCCC'
+    post = {}
+    if runs is not None:
+        y, sub = meta['perclos'], meta['subject']
+        ref = same_correction_ccc(runs[('realtime', 'Ridge-8')].astype(float), y, sub, mask, True)
+        nets = [r for r, _ in P4_ROWS if not r.startswith('Ridge') and r != incea and ('realtime', r) in runs]
+        val = {r: same_correction_ccc(runs[('realtime', r)].astype(float), y, sub, mask, True)
+               for r in nets + [incea, bycc, 'Ridge-8', 'Ridge-17'] if ('realtime', r) in runs}
+        hp = dict(zip(nets, holm([paired_wilcoxon(ref, val[r]) for r in nets])))
+        post = {r: f'{np.mean(v):.3f}' + (r'$^{*}$' if hp.get(r, 1) < 0.05 else '') for r, v in val.items()}
+        for r, p in hp.items():
+            lines.append(f'\\expandafter\\def\\csname p4p@realtime@{r}@post\\endcsname{{{fmt_p(p)}}}')
     for mode in ('offline', 'realtime'):
         for reg, cls in P4_ROWS:
             if (mode, reg) not in S and (mode, cls) not in S:
                 continue
+            if mode == 'offline' and reg in (bycc, incea):
+                continue
             cells = []
             for n, mets in ((reg, ('r', 'ccc', 'rmse', 'sdratio')), (cls, ('macroF1', 'balAcc'))):
                 for m in mets:
-                    if (mode, n) in S:
-                        v = np.mean([x[m] for x in S[(mode, n)].values()])
-                        cells.append(f'{v:.3f}' if m != 'sdratio' else f'{v:.2f}')
-                        lines.append(f'\\expandafter\\def\\csname p4@{mode}@{n}@{m}\\endcsname{{{cells[-1]}}}')
-                        fat = n.startswith(('VIGNet-', 'ICNN-'))     # P9-N: own families ('P9 fatigue networks ...')
-                        t = T[(T.B == n) & (T.metric == m) & (T.A.isin(['Ridge-8', 'LR-8']))
-                              & (T.family.str.startswith('P4 ') == (n in P4_REG + P4_CLS))
-                              & T.family.str.match(r'P9 fatigue networks vs linear, ' if fat else
-                                                   r'(P4 )?(Classification|Regression|classification|regression)')
-                              & T.family.str.contains('real-time' if mode == 'realtime' else 'offline')]
-                        if not t.empty:
-                            p = t.p_holm.iloc[0]
-                            lines.append(f'\\expandafter\\def\\csname p4p@{mode}@{n}@{m}\\endcsname{{{fmt_p(p)}}}')
-                            if p < 0.05:
-                                cells[-1] += r'$^{*}$'
-                    else:
+                    if (mode, n) not in S:
                         cells.append('--')
-            name = (reg.replace('-reg', '').replace('Shallow', 'ShallowConvNet').replace('Conformer', 'EEG-Conformer')
+                        continue
+                    v = np.mean([x[m] for x in S[(mode, n)].values()])
+                    cells.append(f'{v:.3f}' if m != 'sdratio' else f'{v:.2f}')
+                    lines.append(f'\\expandafter\\def\\csname p4@{mode}@{n}@{m}\\endcsname{{{cells[-1]}}}')
+                    t = T[(T.B == n) & (T.metric == m) & T.A.isin(['Ridge-8', 'LR-8'])
+                          & T.family.str.contains('real-time' if mode == 'realtime' else 'offline')
+                          & T.family.str.match(r'P4 (classification|regression), ' if n in NET_REG + NET_CLS else
+                                               r'(P7 EA variants vs linear|Scale correction|Classification|Regression)')]
+                    if not t.empty:
+                        p = t.p_holm.iloc[0]
+                        lines.append(f'\\expandafter\\def\\csname p4p@{mode}@{n}@{m}\\endcsname{{{fmt_p(p)}}}')
+                        if p < 0.05 and m != 'ccc':
+                            cells[-1] += r'$^{*}$'
+            cells.insert(2, post.get(reg, '--') if mode == 'realtime' else '--')
+            name = ('EEGNet-8, incremental EA' if reg == incea else r'Ridge-8 ($\lambda$ by CCC)' if reg == bycc else
+                    reg.replace('-reg', '').replace('Shallow', 'ShallowConvNet').replace('Conformer', 'EEG-Conformer')
                     .replace('CBraModLP-', 'CBraMod probe-').replace('CBraMod-', 'CBraMod FT-')
                     .replace('LaBraM-', 'LaBraM FT-').replace('ICNN-', 'InterpretableCNN-'))
-            if reg.startswith('Ridge'):
+            if reg in ('Ridge-8', 'Ridge-17'):
                 name = f'Ridge / LR-{reg.split("-")[1]}'
             rows.append(f'{"Offline" if mode == "offline" else "Real time"} & {name} & ' + ' & '.join(cells))
         rows.append(r'\midrule')
@@ -151,8 +180,8 @@ def p4_assets(S, T):
               r'\newcommand{\pf}[3]{\ifcsname p4@#1@#2@#3\endcsname\csname p4@#1@#2@#3\endcsname\else\textbf{??}\fi}',
               r'\newcommand{\pfp}[3]{\ifcsname p4p@#1@#2@#3\endcsname\csname p4p@#1@#2@#3\endcsname\else\textbf{??}\fi}']
     (GEN / 'p4.tex').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    _tab('tab_p4.tex', r'Mode & Model & $r$ & CCC & RMSE & $\sigma_{\hat y}/\sigma_y$ & macro-F1 & bal.\ acc.',
-         rows[:-1], 'llcccccc')
+    _tab('tab_p4.tex', r'Mode & Model & $r$ & CCC & CCC$_\text{post}$ & RMSE & $\sigma_{\hat y}/\sigma_y$ & macro-F1 & bal.\ acc.',
+         rows[:-1], 'llccccccc')
 
 
 def model_tex(n):
@@ -1428,7 +1457,7 @@ def paper(out_dir, exps, compile_pdf=True):
     with open(GEN / 'numbers.tex', 'a', encoding='utf-8') as f:
         f.write('\n'.join(sh) + '\n')
     write_tables(S, T, L, legacy, info)
-    p4_assets(S, T)
+    p4_assets(S, T, runs, meta, mask)
     plt = _style()
     from .equiv import equiv_assets                  # P6-1
     equiv_assets(S, GEN, FIG, plt, COL, out_dir)

@@ -3,7 +3,7 @@
 Code for the paper
 
 > J.-M. Zhang *et al.*, **What transfers to a new user? A causal cross-subject evaluation of EEG vigilance estimation
-> with eight electrodes.** Submitted to *Computers in Biology and Medicine* (2026).
+> with eight electrodes.** Manuscript in preparation (2026).
 
 The study estimates vigilance (PERCLOS) from **8 EEG electrodes** for a **new user**, under a causal (real-time)
 pipeline: per-window features, causal filtering, a 5-minute **unlabeled** calibration at the start, and a causal EMA.
@@ -80,6 +80,8 @@ python scripts/index_vs_ridge.py       # fixed spectral index against the ridge 
 python scripts/false_alarm_states.py   # PERCLOS at the time of each false alarm
 python scripts/rankfix_and_gru.py --only GRU   # recurrent baseline, both datasets (GPU)
 python scripts/gru_and_limits.py       # GRU against the ridge; corrected outputs limited to 0-1
+python scripts/review_checks.py        # delta and gamma band, lagged ridge, episodes, re-triggers, label alignment, threshold unit, electrode selection
+python scripts/fm_calibrated.py        # foundation models with per-user calibration and spatial electrode order (GPU)
 python scripts/driving_label_checks.py # reaction-time label: range, limits, scale correction per person
 python scripts/audit_outputs.py        # sanity check of every saved run
 python tests/test_pipeline.py          # numerical safety tests (alignment, causality); no data needed

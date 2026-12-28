@@ -110,6 +110,7 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
         for mt in ('ours8', 'all30'):
             for name, reg, cls in (('Ridge / LR', f'Ridge-{mt}', f'LR-{mt}'), ('Ridge + VM', f'Ridge-{mt}-VM', None),
                                    ('EEGNet', f'EEGNet-{mt}-reg', f'EEGNet-{mt}-cls'),
+                                   ('EEGNet, incremental EA', f'EEGNet-{mt}-reg-incEA', f'EEGNet-{mt}-cls-incEA'),
                                    ('EEG-Conformer', f'Conformer-{mt}-reg', f'Conformer-{mt}-cls'),
                                    ('CBraMod probe', f'Probe-{mt}-reg', f'Probe-{mt}-cls'),
                                    # P9-M fatigue networks (regression only)
@@ -194,6 +195,9 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
         (r'Linear vs.\ EEGNet (real-time $r$)',
          f'{_f(seed("realtime", "Ridge-8", "r"))} vs {_f(seed("realtime", "EEGNet-8-reg", "r"))}',
          f'{_f(g("realtime", "Ridge-ours8", "r"))} vs {_f(g("realtime", "EEGNet-ours8-reg", "r"))}'),
+        (r'Linear vs.\ EEGNet with incremental EA (real-time $r$)',
+         f'{_f(seed("realtime", "Ridge-8", "r"))} vs {_f(seed("realtime", "EEGNet-8-reg-incEA", "r"))}',
+         f'{_f(g("realtime", "Ridge-ours8", "r"))} vs {_f(g("realtime", "EEGNet-ours8-reg-incEA", "r"))}'),
         (r'Linear vs.\ EEG-Conformer (real-time $r$)',
          f'{_f(seed("realtime", "Ridge-8", "r"))} vs {_f(seed("realtime", "Conformer-8-reg", "r"))}',
          f'{_f(g("realtime", "Ridge-ours8", "r"))} vs {_f(g("realtime", "Conformer-ours8-reg", "r"))}'),
@@ -203,7 +207,7 @@ def cao_assets(S_seed, out_dir, gen, fig_dir, plt, col):
     def deep(run):                        # 2026-12-27: say so when the network is higher, if not significantly
         return ('yes (deep higher, n.s.)' if g('realtime', run, 'r') > g('realtime', 'Ridge-ours8', 'r')
                 else 'yes (no deep advantage)')
-    verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', deep('EEGNet-ours8-reg'),
+    verdict = ['weaker', 'weaker', 'mostly', 'yes', 'yes', 'yes, but RMSE worse', deep('EEGNet-ours8-reg'), deep('EEGNet-ours8-reg-incEA'),
                deep('Conformer-ours8-reg'), alarm_verdict]   # P9-I: no non-inferiority claim in the main text
     # mock review 3 (2026-12-14), major 1: the same post hoc output correction for every model, CCC, both datasets
     # (SEED-VIG: p8_symvm_*.csv; Cao 2019: p8_cao_symvm_*.csv, our 8 electrodes; pooled SD of the other subjects)

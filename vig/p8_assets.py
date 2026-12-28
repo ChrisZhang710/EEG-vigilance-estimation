@@ -163,7 +163,7 @@ def norm_table(S, T, out_dir, tab):
             cells.append(_star(_m(f'nm@{mode}@{reg}@{m}', v), p))
         for m in ('macroF1', 'balAcc'):
             if cls is None:
-                cells.append('--')
+                cells.append(f'{_mean(S, mode, reg, m):.3f}' + r'$^{\ddagger}$')     # thresholded regression output
                 continue
             v = _mean(S, mode, cls, m)
             p = _holm(T, famc, 'LR-8', cls, m) if cls not in ('LR-8', 'LR-EOG') else None
@@ -341,7 +341,7 @@ def deep_table(S, T, out_dir, tab):
             else:
                 cells.append('--')
             rows.append(' & '.join(cells))
-    tab('tab_p8_deep.tex', r'Real time & epochs & $r$ & CCC & RMSE & CCC$_\text{VM}$ & RMSE$_\text{VM}$ & macro-F1',
+    tab('tab_p8_deep.tex', r'Real time & epochs & $r$ & CCC & RMSE & CCC$_\text{post}$ & RMSE$_\text{post}$ & macro-F1',
         rows, 'lccccccc')
     if sd.exists():
         seeds_table(pd.read_csv(sd))
@@ -455,10 +455,14 @@ def alarm_table(out_dir, tab):
         _m('sur@cross', 100 * J['cross_session'], '{:.0f}')
         _m('sur@pcross', J['p_cross_subjects'], 'P')
         _m('sur@nested_same', int(J['nested_same_setting']), '{:d}')
+        lat, within, fa = Path(out_dir) / 'p9_alarm_latency.csv', '', ''        # same values as Table 7
+        if lat.exists():
+            x = pd.read_csv(lat).set_index('system').loc['circular']
+            within, fa = f'{100 * float(x["det_60"]):.0f}\\%', f'{float(x["fa_h"]):.2f}'
         rows += [r'\midrule',
                  ' & '.join(['Surrogate: triggers circularly shifted within each session (200$\\times$)',
                              f"{100 * J['circular_mean']:.0f}\\%", f"95th pct.\\ {100 * J['circular_q95']:.0f}\\%",
-                             '', '', '', '', '']),
+                             within, fa, '', '', '']),
                  ' & '.join(['Surrogate: trigger times of another session', f"{100 * J['cross_session']:.0f}\\%",
                              '', '', '', '', '', ''])]
     tab('tab_p8_alarms.tex', r'PERCLOS $\ge$ 0.70 episodes & detected & 95\% CI & within 60\,s & FA/h & '
