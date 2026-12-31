@@ -1,10 +1,10 @@
 """
-P6-2: the full protocol inside Cao et al. 2019 (27 people, 62 sessions; caches from vig/cao_data.py).
+P6-2: the full protocol inside Cao et al. 2019 (26 people, 61 sessions, see DUPLICATE in vig/cao_data.py; caches from vig/cao_data.py).
 
   python run_all.py caobench --date 2026-11-23 [--only <substrings>] [--block linear|probe|leakage|deep]
       -> runs/<date>/cao/<run>/predictions.npz + exp.json, then the report (cao_report)
 
-Protocol (same as SEED-VIG): leave-one-subject-out (27 folds; every session of the test person together), every choice
+Protocol (same as SEED-VIG): leave-one-subject-out (26 folds; every session of the test person together), every choice
 (lambda / C, epochs, EMA alpha, electrodes of cao8) by group 4-fold CV on the training people; offline (whole-session
 z-score, smoothed DE) and real time (per-window DE, 5-min unlabelled calibration, causal EMA). Models are fitted on the
 labelled windows only (regression: a completed trial within +-45 s; classes: label >= 0) but predict every window, so the

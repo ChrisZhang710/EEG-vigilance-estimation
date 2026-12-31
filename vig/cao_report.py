@@ -5,7 +5,7 @@ P6-2 report: scores, tests, alarms and the frontal analysis of the full protocol
   cao_assets(S_seedvig, out_dir, plt)  -> report/generated/tab_cao_bench.tex, tab_cao_montage.tex, tab_replication.tex,
                                           tab_cao_frontal.tex, cao.tex (macros \\cao{...}); figures cao_topo.pdf,
                                           cao_montage.pdf                              (python run_all.py paper)
-Statistics (plan): paired Wilcoxon over the 27 people, Holm within each family:
+Statistics (plan): paired Wilcoxon over the 26 people, Holm within each family:
   (a) electrode sets: reference ours8 (Ridge for r / CCC / RMSE, LR for macro-F1 / bal. acc.), one family per
       condition x metric; (b) models: reference Ridge / LR on the same electrodes (ours8, all30); (c) equivalence:
       Ridge-ours8 / LR-ours8 vs. the deep models with the P6-1 margins (vig.equiv.paired).
@@ -313,7 +313,7 @@ def cao_bench_report(out_dir):
     (cdir / 'cao_leakage.json').write_text(json.dumps(leak, indent=1))
     M = summary_table(S)
     M.to_csv(cdir / 'cao_summary.csv', index=False)
-    md = ['# P6-2: full protocol inside Cao 2019 (27 people, 62 sessions)', '',
+    md = ['# P6-2: full protocol inside Cao 2019 (26 people, 61 sessions)', '',
           'Means over people (leave-one-subject-out). Regression target: log local RT.', '',
           M.to_markdown(index=False, floatfmt='.3f'), '', '## Tests (Holm within family)', '',
           T.to_markdown(index=False, floatfmt='.3g'), '', '## Equivalence (P6-1 margins)', '',

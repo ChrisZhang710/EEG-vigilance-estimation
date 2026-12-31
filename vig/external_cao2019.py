@@ -1,5 +1,5 @@
 """
-External validation on Cao et al. 2019 (Sci Data 6:19): 27 people, 62 sessions of ~90-min sustained-attention
+External validation on Cao et al. 2019 (Sci Data 6:19): 26 people, 61 sessions (62 files, one of them a copy) of ~90-min sustained-attention
 driving with lane-departure events every 5-10 s; pre-processed release (figshare 7666055: 1-50 Hz FIR, AAR,
 A1/A2 mastoid reference). Tests what ds004902 could not: tracking WITHIN a session and the alarm.
 
@@ -176,7 +176,8 @@ def run(out_dir, root=ROOT_DATA):
     out_dir = Path(out_dir)
     models = {'A': json.loads(Path(MODEL_PATH).read_text(encoding='utf-8')),
               'B': model_b(out_dir / 'cao2019_modelB_shared10.json')}
-    files = sorted(p for p in Path(root).rglob('*.set') if p.is_file())
+    from .cao_data import files as recordings                    # without the duplicated recording of the release
+    files = recordings(root)
     rows, traces = [], {}
     for f in files:
         typ, lat = _events(f)

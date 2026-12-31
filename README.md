@@ -45,6 +45,11 @@ No EEG data are redistributed here.
 | Cao et al. (2019), multi-channel EEG recordings during a sustained-attention driving task | figshare [10.6084/m9.figshare.7666055](https://doi.org/10.6084/m9.figshare.7666055) (CC BY 4.0) | `data/external/cao2019/` |
 | Cao et al. (2019), raw release (optional) | figshare 6427334, `python scripts/download_cao_raw.py` | `data/external/cao2019_raw/` |
 
+**One file of the driving dataset is a copy.** In both releases `s04_051130m.set` holds the recording `s05_051120m` (same samples and events, and its
+header says so). With both files, leave-one-subject-out would train and test on the same recording. The code skips the file (`DUPLICATE` in
+`vig/cao_data.py`), which leaves 26 participants and 61 sessions. In 2.5% of the trials the recorded response starts less than 0.2 s after the
+lane departure, mostly within 20 ms. They are part of the main label; `jne_checks.py fast_fit fast_trials` repeats the comparison without them.
+
 Pre-trained foundation-model weights (CBraMod, LaBraM) are downloaded and checked by SHA-256 with
 `python scripts/download_pretrained.py cbramod` and `python scripts/download_pretrained.py labram`.
 
@@ -69,36 +74,58 @@ python run_all.py caoraw         # sensitivity analysis on the raw release of Ca
 python run_all.py paper --no-compile                    # numbers, tables and figures -> report/generated, report/figures
 ```
 
-The checks marked as post hoc in the paper are separate scripts. They read the runs of `runs/2026-11-23/`, so use
-`--date 2026-11-23` in the commands above, and write to `runs/2026-12-22/`:
+The manuscript itself is built from the saved predictions of these runs. The scripts below read `runs/2026-11-23/`, so use
+`--date 2026-11-23` in the commands above. They need a CPU only, unless marked, and write to `runs/2026-12-28/`:
 
 ```bash
-python scripts/level_ablation.py       # normalisation ablation with lambda chosen by CCC or RMSE
-python scripts/tracking_checks.py      # autocorrelation, time scale, lag and calibration length (after level_ablation.py)
-python scripts/line_noise_check.py     # effect of a 50-Hz notch filter on the features (needs the cache written by prepare)
-python scripts/index_vs_ridge.py       # fixed spectral index against the ridge model, both datasets
-python scripts/false_alarm_states.py   # PERCLOS at the time of each false alarm
-python scripts/rankfix_and_gru.py --only GRU   # recurrent baseline, both datasets (GPU)
-python scripts/gru_and_limits.py       # GRU against the ridge; corrected outputs limited to 0-1
-python scripts/review_checks.py        # delta and gamma band, lagged ridge, episodes, re-triggers, label alignment, threshold unit, electrode selection
-python scripts/domain_generalization.py --set realtime   # adversarial domain generalization networks (CPU; also --set offline, eog, driving; then --analyse)
-python scripts/published_comparison.py # scores per session for the comparison with published results; level correlation of every model
-python scripts/no_gamma.py --cls          # ridge without the gamma band: logistic regression (cached), then
-python scripts/no_gamma.py                # tracking, eye and time controls, classes and the relative alarm
-python scripts/error_and_controls.py scale nets post tost rt bands sites eyes alarm   # split of the squared error, least-squares rescaling, further post hoc checks (CPU)
-python scripts/figures_jne.py             # figures of the alarm (needs the outputs of `run_all.py paper` and of the line above)
-python scripts/fm_calibrated.py        # foundation models with per-user calibration and spatial electrode order (GPU)
-python scripts/driving_label_checks.py # reaction-time label: range, limits, scale correction per person
-python scripts/audit_outputs.py        # sanity check of every saved run
-python tests/test_pipeline.py          # numerical safety tests (alignment, causality); no data needed
+python scripts/domain_generalization.py --set realtime   # MLP and adversarial networks; also --set offline, eog, driving; --within: within-session loss (realtime, driving)
+python scripts/rankfix_and_gru.py --only GRU             # recurrent network, both datasets (GPU)
+python scripts/fm_calibrated.py                          # foundation models with per-user scaling (GPU)
+python scripts/no_gamma.py --cls                         # logistic regression without the gamma band
+python scripts/line_noise_check.py                       # features after a notch filter
+python scripts/frozen_probes.py embed fit curve nested   # frozen CBraMod and LaBraM encoders on eight electrodes, both datasets (3 h)
+python scripts/tangent_space.py                          # features of the tangent-space model
+python scripts/jne_analysis.py models scale trend features level published curves calibration driving sensitivity
+python scripts/jne_analysis.py alarm alarm_driving       # alarms with fully nested settings
+python scripts/frozen_probes.py embed_checks fit_checks  # encoders on the headset's factory electrodes and above 4 Hz, inner outputs (1.5 h)
+python scripts/session_loss_nets.py                      # networks with the within-session loss (both output layers), factory electrodes (GPU, 1-2 days)
+python scripts/jne_checks.py trials timing nesting loss session_ridge calibration_spread updating encoders nets   # needs a C compiler; 10 min
+python scripts/jne_checks.py nets_stored mlp_stored stored_summary   # inner scores within sessions, strictly nested common scale (resumes; 15 min)
+python scripts/jne_checks.py configurations calibration_state power raw_transfer adversarial_within ceiling   # further checks of the supplement (10 min)
+python scripts/filtered_label_nets.py --label && python scripts/filtered_label_nets.py   # networks trained without impossible reaction times in the label, and EEG-Conformer in all folds without the duplicated file (GPU, 9 h)
+python scripts/jne_checks.py fast_fit fast_trials clean_folds classes   # driving dataset without impossible reaction times in the label; three classes from the ridge output (10 min)
+python scripts/driving_conditions.py windows embed fit mlp nets summary   # driving dataset: cleaned / raw recordings x electrodes x loss (needs the raw release; 3 h)
+python run_all.py cao && python run_all.py p7 --parts cao && python scripts/jne_checks.py unchanged   # the unchanged SEED-VIG model in the driving dataset
+python scripts/figures_jne.py                            # Figs. 2-6 and two figures of the supplement
 ```
+
+`scripts/jne_core.py` holds the scoring (within sessions, averaged per subject) and the nested ridge. Every paired test of the
+paper, with means, difference, 95% interval and unadjusted and Holm-adjusted p, is in `results/all_tests.csv`.
+
+| Result in the paper | Command |
+|---|---|
+| Fig. 2, trend | `jne_analysis.py trend`, `run_all.py cao`, `jne_checks.py unchanged` |
+| Fig. 3, scale and level | `jne_analysis.py scale level` |
+| Fig. 4, Table 1, models | `jne_analysis.py models driving`, `driving_conditions.py summary`, `jne_checks.py fast_trials clean_folds` |
+| Fig. 5, Table 2, features and controls | `jne_analysis.py features`, `run_all.py interpret` |
+| Fig. 6, Table 3, alarms | `jne_analysis.py alarm alarm_driving` |
+| Table 4, both datasets | all of the above |
+| Within-session loss | `jne_checks.py loss session_ridge encoders nets stored_summary` |
+| Timing of the reaction-time label, strictly nested common-scale scores, factory positions | `jne_checks.py trials timing nesting encoders` |
+| Random splits, fine-tuning curves, labelled windows, artefacts in the calibration, cost | `run_all.py run`, `fmcurves`, `report`, `p7`, `compute` |
+
+Other scripts are earlier checks, kept because the supplement quotes single numbers from them or for reference:
+`level_ablation.py`, `tracking_checks.py`, `index_vs_ridge.py`, `false_alarm_states.py`, `gru_and_limits.py`, `review_checks.py`,
+`published_comparison.py`, `error_and_controls.py`, `further_checks.py`, `driving_label_checks.py`, `audit_outputs.py`.
+`python tests/test_pipeline.py` runs numerical safety tests (alignment, causality) without data.
 
 Useful options: `--only <substring>` runs a subset, `--device cpu-only` runs only the linear models,
 `--date YYYY-MM-DD` chooses the output folder, `--force` re-runs finished experiments.
 
 The EmoCaps baseline reported in the paper used a PyTorch port of EmoCaps-Tf that is **not** included here (see
 `THIRD_PARTY.md`); `run_all.py run` skips the EmoCaps experiments when that code is absent. All other results can be
-reproduced from this repository.
+reproduced from this repository. For the paper, the duplicated file was removed at the end: of the networks trained on a GPU in the driving dataset,
+only the fold of participant 5 was trained again, and the other 25 folds are from before the removal, so a complete new run gives slightly different values.
 
 ## Real-time demo (g.tec Unicorn Hybrid Black)
 

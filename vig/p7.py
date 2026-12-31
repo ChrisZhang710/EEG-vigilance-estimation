@@ -359,7 +359,8 @@ def cao_variants(out_dir):
     near = {'POZ': 'PZ', 'PO4': 'O2', 'P2': 'PZ'}
     nb = {'POZ': ('PZ', 'OZ'), 'PO4': ('P4', 'O2'), 'P2': ('PZ', 'P4')}
     rows = []
-    for f in sorted(p for p in Path(ROOT_DATA).rglob('*.set') if p.is_file()):
+    from .cao_data import files as recordings
+    for f in recordings(ROOT_DATA):
         data, labels, fs = read_set(f)
         up = [ALIAS.get(l.upper(), l.upper()) for l in labels]
         typ, lat = _events(f)

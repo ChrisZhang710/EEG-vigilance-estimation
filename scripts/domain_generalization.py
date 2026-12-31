@@ -18,6 +18,7 @@ The paper gives no layer sizes; the sizes above were fixed before the first run.
   python scripts/domain_generalization.py --set offline         #           features of Ridge-8 (offline)
   python scripts/domain_generalization.py --set eog             #           8 electrodes + 6 EOG features (real time)
   python scripts/domain_generalization.py --set driving         # driving dataset (real time, log RT)
+  python scripts/domain_generalization.py --set realtime --within   # within-session loss (also --set driving) -> dg_<set>_within
   python scripts/domain_generalization.py --diagnose            # is the subject still recognisable from the features?
   python scripts/domain_generalization.py --analyse             # tests against the ridge -> runs/2026-12-28/domain_generalization.json
 """
@@ -239,7 +240,7 @@ def mean_r(x, y, sub, mask):
     return np.mean(R, 0)
 
 
-def run(name, part=(0, 1), limit=1e9):
+def run(name, part=(0, 1), limit=1e9, within=False):
     from vig.constants import SEED
     from vig.metrics import ALPHAS, causal_ema
     from vig.splits import inner_splits, outer_splits
@@ -251,8 +252,12 @@ def run(name, part=(0, 1), limit=1e9):
     start = time.time()
     X, y, valid, meta, mask, calib = load(name)
     sub, sess, N, cfgs = meta['subject'], meta['session'], len(y), configs()
-    d = OUT / f'dg_{name}'
+    d = OUT / f"dg_{name}{'_within' if within else ''}"
     d.mkdir(parents=True, exist_ok=True)
+    if within:                                               # squared error after the mean error of every session in the batch is removed
+        assert bank is train_bank_c, 'the within-session loss needs a C compiler'
+        grp = np.unique(sess, return_inverse=True)[1].astype(np.int32)
+        lib.set_groups(grp.ctypes.data_as(ctypes.POINTER(ctypes.c_int)), int(grp.max()) + 1)
     units = [(t, k) for t in outer_splits(sub) for k in range(SEEDS)]
     for u, ((test_s, tr, te), k) in enumerate(units):        # one held-out subject and one seed
         ck, t0 = d / f'fold_{test_s}_{k}.npz', time.time()
@@ -279,6 +284,7 @@ def run(name, part=(0, 1), limit=1e9):
             e, c, a = np.unravel_index(np.argmax(sc[:, ci]), sc[:, ci].shape)
             res[i] = causal_ema((ph[e, ci[c]] * (hi - lo) + lo).astype(np.float64), ALPHAS[a], sess[te])
             info[m] = dict(lr=cfgs[ci[c]][1], lam=cfgs[ci[c]][2], epochs=int(e) + 1, alpha=ALPHAS[a], inner_score=float(sc[e, ci[c], a]))
+        info['at_limit'] = float(((ph[-1] < .01) | (ph[-1] > .99)).mean())
         np.savez(ck, out=res, te=te, info=json.dumps(info))
         print(f'[{name}] test {test_s} seed {k} {time.time() - t0:.0f}s ' + ' '.join(
             f'{m} {mean_r(res[i][:, None], y[te], sub[te], mask[te])[0]:.3f}' for i, m in enumerate(MODELS)), flush=True)
@@ -374,7 +380,8 @@ if __name__ == '__main__':
     ap.add_argument('--set', choices=list(SETS))
     ap.add_argument('--analyse', action='store_true')
     ap.add_argument('--diagnose', action='store_true')
+    ap.add_argument('--within', action='store_true', help='within-session loss')
     ap.add_argument('--part', default='0/1', help='i/n: only every n-th fold and seed (to use several cores)')
     ap.add_argument('--limit', type=float, default=1e9, help='start nothing new after this many seconds')
     a = ap.parse_args()
-    diagnose() if a.diagnose else analyse() if a.analyse else run(a.set, tuple(map(int, a.part.split('/'))), a.limit)
+    diagnose() if a.diagnose else analyse() if a.analyse else run(a.set, tuple(map(int, a.part.split('/'))), a.limit, a.within)

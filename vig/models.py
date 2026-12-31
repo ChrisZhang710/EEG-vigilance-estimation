@@ -147,11 +147,11 @@ def _gather(X, idx, ctx=None):
     return x.permute(0, 2, 1, 3).reshape(x.shape[0], x.shape[2], -1)
 
 
-def _eegnet_out(model, X, idx, task, bs=2048, ctx=None):
+def _eegnet_out(model, X, idx, task, bs=2048, ctx=None, linear=False):
     model.eval()
     with torch.no_grad():
         o = torch.cat([model(_gather(X, idx[i:i + bs], ctx)) for i in range(0, len(idx), bs)])
-    return (torch.softmax(o, 1) if task == 'cls' else torch.sigmoid(o.squeeze(1))).cpu().numpy()
+    return (torch.softmax(o, 1) if task == 'cls' else o.squeeze(1) if linear else torch.sigmoid(o.squeeze(1))).cpu().numpy()
 
 
 # ----------------------------------------------------------------------------- P4-1: other raw-EEG baselines
@@ -204,12 +204,20 @@ def build_deep(arch, n_ch, n_t, n_out, drop=0.5, sfreq=128, ch_names=None):
     raise ValueError(arch)
 
 
+def session_mse(o, y, g, n):
+    """Within-session loss: squared error after the mean error of every session (g: 0..n-1) in the batch has been removed."""
+    e, M = o - y, F.one_hot(g, n).to(o.dtype)
+    mean = (M.T @ e) / M.sum(0).clamp(min=1)
+    return ((e - M @ mean) ** 2).mean()
+
+
 def eegnet_train(X, t, tr_idx, task, epochs, seed, eval_idx=(), ctx=None, arch='eegnet', ch_names=None, stride=None,
-                 partial=None, loss_log=None, recipe=None, bb_lr=None, sched_epochs=None):
+                 partial=None, loss_log=None, recipe=None, bb_lr=None, sched_epochs=None, groups=None, linear=False):
     """Train for a FIXED number of epochs on windows tr_idx of X.
     X [N, C, T] and t [N] live on the device once; batches are gathered by index
     (no per-fold copies). Returns (model, curves): curves[e][j] = output on
-    eval_idx[j] after epoch e+1."""
+    eval_idx[j] after epoch e+1.  groups [N]: session of every window (regression with the within-session loss).
+    linear: no sigmoid at the output; the within-session loss does not fix the level, so a bounded output can drift to its limit and stop learning."""
     set_seed(seed)
     hp = EEGNET_HP
     dev = X.device
@@ -252,6 +260,7 @@ def eegnet_train(X, t, tr_idx, task, epochs, seed, eval_idx=(), ctx=None, arch='
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: (s + 1) / warm if s < warm else
                                                   max(floor, 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm)))))
     curves = []
+    n_g = None if groups is None else int(groups.max()) + 1
     for _ in range(epochs):
         model.train()
         ep_loss, n_b = 0.0, 0
@@ -260,7 +269,8 @@ def eegnet_train(X, t, tr_idx, task, epochs, seed, eval_idx=(), ctx=None, arch='
             idx = perm[i:i + hp['batch_size']]
             o = model(_gather(X, idx, ctx))
             loss = (F.cross_entropy(o, t[idx], weight=wts) if task == 'cls'
-                    else F.mse_loss(torch.sigmoid(o.squeeze(1)), t[idx]))
+                    else F.mse_loss(torch.sigmoid(o.squeeze(1)), t[idx]) if groups is None
+                    else session_mse(o.squeeze(1) if linear else torch.sigmoid(o.squeeze(1)), t[idx], groups[idx], n_g))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             if arch in ('cbramod', 'labram'):
@@ -275,5 +285,5 @@ def eegnet_train(X, t, tr_idx, task, epochs, seed, eval_idx=(), ctx=None, arch='
         if loss_log is not None:
             loss_log.append(ep_loss / max(n_b, 1))
         if eval_idx:
-            curves.append([_eegnet_out(model, X, ix, task, ctx=ctx) for ix in eval_idx])
+            curves.append([_eegnet_out(model, X, ix, task, ctx=ctx, linear=linear) for ix in eval_idx])
     return model, curves

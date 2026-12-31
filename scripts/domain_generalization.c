@@ -46,6 +46,10 @@ static L layout(int F, int K, int res) {
     A(Wr, res ? K * F * H : 0) A(br, res ? K * H : 0)
     l.n = p; return l;
 }
+/* sessions of the windows: with them the mean error of every session in the batch is removed from the error (within-session loss); 0: squared error */
+static const int *GRP = 0; static int NG = 0;
+void set_groups(const int *g, int n) { GRP = g; NG = n; }
+
 /* domain branch of a batch: weighted cross-entropy gradients into G; adds -lam * d loss / d f to gf */
 static void domain(const L *l, const float *P, const float *Td, const float *Tk, float *G, const float *f, const int *t, int nk, float w, float lam, float *restrict gf) {
     static __thread M z, gz, g; static __thread float ob[B * KS] __attribute__((aligned(64)));
@@ -96,12 +100,25 @@ int train(const float *X, int F, const float *y, const int *dom, int K, const in
             } else mul(xb, F, P + l.Wf, P + l.bf, f, H, B);
             relu(f, B * H);
             mul(f, H, P + l.Wp, P + l.bp, u, H, B); relu(u, B * H);
+            float ou[B];
             for (int q = 0; q < B; q++) {
                 float s = P[l.bo], *wo = P + l.Wo, *go = G + l.Wo;
                 for (int j = 0; j < H; j++) s += u[q * H + j] * wo[j];
-                float o = 1.f / (1.f + expf(-s)), g = 2.f * (o - y[ord[q]]) / B * o * (1 - o);
+                float o = 1.f / (1.f + expf(-s)), g;
+                if (GRP) { ou[q] = o; continue; }
+                g = 2.f * (o - y[ord[q]]) / B * o * (1 - o);
                 G[l.bo] += g;
                 for (int j = 0; j < H; j++) { go[j] += g * u[q * H + j]; gu[q * H + j] = u[q * H + j] > 0 ? g * wo[j] : 0; }
+            }
+            if (GRP) {
+                float mean[NG], cnt[NG], *wo = P + l.Wo, *go = G + l.Wo;
+                for (int k = 0; k < NG; k++) mean[k] = cnt[k] = 0;
+                for (int q = 0; q < B; q++) { mean[GRP[ord[q]]] += ou[q] - y[ord[q]]; cnt[GRP[ord[q]]] += 1; }
+                for (int q = 0; q < B; q++) {
+                    const int k = GRP[ord[q]]; const float o = ou[q], g = 2.f * (o - y[ord[q]] - mean[k] / cnt[k]) / B * o * (1 - o);
+                    G[l.bo] += g;
+                    for (int j = 0; j < H; j++) { go[j] += g * u[q * H + j]; gu[q * H + j] = u[q * H + j] > 0 ? g * wo[j] : 0; }
+                }
             }
             acc(f, H, gu, G + l.Wp, G + l.bp, H, B);
             transpose(P + l.Wp, Tp, H, H);

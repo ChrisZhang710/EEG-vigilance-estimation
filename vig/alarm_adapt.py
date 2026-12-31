@@ -5,7 +5,7 @@ The deployed relative rule (EMA 0.8 > calibration mean + k * calibration SD for 
 but detects only 6% of the drowsy episodes on Cao 2019. This analysis asks which way of setting the threshold
 per user / per task fixes that. It is a follow-up to the post hoc results (the window AUC of 0.74 was already
 known), so the methods and the selection rule are fixed here, before running, and every choice that uses labels
-is made leave-one-subject-out (LOSO, 27 folds) on the other subjects:
+is made leave-one-subject-out (LOSO, 26 folds) on the other subjects:
 
   M0  deployed          k = 4 on the 5-min calibration SD, no tuning.
   M1  task k            k chosen on the other 26 subjects: highest pooled detection with <= 1 false alarm/h

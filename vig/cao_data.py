@@ -43,8 +43,11 @@ POW_BANDS = {'d1_4': (1, 4), 'b14_31': (14, 31), 'g31_40': (31, 40), 'g40_50': (
 HALF, BASE_MIN, AWAKE, DROWSY = 45.0, 10.0, 1.5, 2.5
 
 
+DUPLICATE = 's04_051130m'                                      # the release has a copy of s05_051120m under this name (same samples and events; see its header)
+
+
 def files(root=ROOT_DATA):
-    return sorted(p for p in Path(root).rglob('*.set') if p.is_file())
+    return sorted(p for p in Path(root).rglob('*.set') if p.is_file() and p.stem != DUPLICATE)
 
 
 def montage_data(data, labels):
